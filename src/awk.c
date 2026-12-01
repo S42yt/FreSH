@@ -1113,8 +1113,9 @@ static void assign_to(Awk *awk, Expr *target, const char *value) {
             awk->fields[awk->field_count] = xstrdup("");
             awk->field_count++;
         }
+        char *copy = xstrdup(value);
         free(awk->fields[index - 1]);
-        awk->fields[index - 1] = xstrdup(value);
+        awk->fields[index - 1] = copy;
         variable_set_number(awk, "NF", awk->field_count);
         rebuild_record(awk);
     }
@@ -2280,6 +2281,7 @@ int awk_main(int argc, char **argv) {
             continue;
         }
 
+        read_any = 1;
         FILE *input = strcmp(argv[file_index], "-") == 0 ? stdin : fopen(argv[file_index], "rb");
         if (!input) {
             shell_error("awk: %s: no such file", argv[file_index]);
@@ -2287,7 +2289,6 @@ int awk_main(int argc, char **argv) {
             continue;
         }
         variable_set(&awk, "FILENAME", argv[file_index]);
-        read_any = 1;
         run_input(&awk, input);
         if (input != stdin) fclose(input);
     }

@@ -61,3 +61,6 @@ printf 'aaa\n' | sed 's/^a/b/g'
 printf 'abc\n' | sed 's/x*/-/g'
 printf 'foo\n' | sed 's/o\?/x/'
 printf 'a b\n' | sed 's/\(a\) \(b\)/\2\1/'
+sed -i 's/x/y/' nofile.txt; echo "status $?"; [ -e nofile.txt ]; echo "after $?"
+mkdir somedir; sed -i 's/x/y/' somedir; echo "status $?"; [ -e somedir.sedtmp ]; echo "after $?"
+printf 'x\n' > kept.txt; sed -i 's/x/y/' nofile.txt kept.txt; echo "status $?"; cat kept.txt

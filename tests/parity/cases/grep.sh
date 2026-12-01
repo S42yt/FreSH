@@ -54,3 +54,9 @@ echo 'Bar' | grep -i --no-ignore-case bar; echo "status $?"
 printf 'a\n\nb\n' | grep -c '^$'
 printf 'ab\n' | grep -o '[a-z]'
 grep -e '' fruit.txt | wc -l
+echo abc | grep ''
+echo abc | grep -c ''
+echo abc | grep -E ''
+printf 'a\n' | grep -m 0 a; echo "status $?"
+printf 'x%0200dyz%0200d\n' 0 0 | grep -c 'x.*.*.*yz'
+printf 'x%0200000dy\n' 0 | grep -c 'x.*y'
