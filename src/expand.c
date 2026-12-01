@@ -20,6 +20,7 @@
 typedef struct {
     StrBuf field;
     int has_content;
+    int vanished;
     int quoted;
     int meta;
     int bracket;
@@ -895,7 +896,7 @@ static void expand_dollar(Expander *ex, const char **p, int in_quotes) {
                     field_add_split(ex, elements.items[i]);
                 }
             }
-            if (elements.len == 0 && in_quotes) ex->has_content = 0;
+            if (elements.len == 0 && in_quotes && !joined) ex->vanished = 1;
             sl_free(&elements);
             sb_free(&inner);
             return;
@@ -920,7 +921,7 @@ static void expand_dollar(Expander *ex, const char **p, int in_quotes) {
                 field_add_split(ex, shell.params.items[i]);
             }
         }
-        if (shell.params.len <= 1 && in_quotes) ex->has_content = 1;
+        if (shell.params.len <= 1 && in_quotes) ex->vanished = 1;
         return;
     }
     if (isalpha((unsigned char)c) || c == '_') {
@@ -1010,6 +1011,9 @@ static void expand_into(const char *word, Expander *ex) {
         }
         if (c == '"') {
             p++;
+            int had_content = ex->has_content;
+            size_t start = ex->field.len;
+            ex->vanished = 0;
             ex->quoted = 1;
             ex->has_content = 1;
             while (*p && *p != '"') {
@@ -1036,6 +1040,7 @@ static void expand_into(const char *word, Expander *ex) {
                 field_add_quoted(ex, p, 1);
                 p++;
             }
+            if (ex->vanished && ex->field.len == start) ex->has_content = had_content;
             if (*p) p++;
             continue;
         }
