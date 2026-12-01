@@ -245,6 +245,8 @@ it without the suffix; the prerelease tags stay where they are.
 
 ### After a release
 
-Scoop follows the release on its own. winget needs a pull request per version,
-which `tools/winget-submit.sh` opens; see
+The release opens a pull request that stamps the Scoop bucket and the winget
+manifests; Scoop sees the version once it merges. winget needs a pull request
+per version against `microsoft/winget-pkgs`, which `tools/winget-submit.sh`
+opens; see
 [manifests/README.md](manifests/README.md).

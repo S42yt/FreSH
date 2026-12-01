@@ -472,28 +472,6 @@ jobs:
             dist/fresh-setup-linux-x86_64
             dist/fresh-setup-linux-arm64
 
-      - name: Update the package manifests
-        if: startsWith(github.ref, 'refs/tags/v') && env.PRERELEASE == 'false'
-        shell: bash
-        run: |
-          hash() { grep -E "[ *]$1\$" dist/SHA256SUMS.txt | cut -d' ' -f1; }
-          bash tools/manifests.sh "$VERSION" "$(hash FreSH-Setup.exe)" "$(hash FreSH.exe)" \
-                                  "$(hash FreSH-Setup-arm64.exe)" "$(hash FreSH-arm64.exe)"
-          git diff --stat
-
-      - name: Submit the winget packages
-        if: startsWith(github.ref, 'refs/tags/v') && env.PRERELEASE == 'false'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "WINGET_TOKEN is not set, so the winget pull requests are not opened"
-            echo "see manifests/README.md for opening them by hand"
-            exit 0
-          fi
-          bash tools/winget-submit.sh "$VERSION"
-
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
@@ -517,3 +495,42 @@ jobs:
             dist/fresh-setup-linux-arm64
             dist/SHA256SUMS.txt
           fail_on_unmatched_files: true
+
+      - name: Update the package manifests
+        if: startsWith(github.ref, 'refs/tags/v') && env.PRERELEASE == 'false'
+        shell: bash
+        run: |
+          hash() { grep -E "[ *]$1\$" dist/SHA256SUMS.txt | cut -d' ' -f1; }
+          bash tools/manifests.sh "$VERSION" "$(hash FreSH-Setup.exe)" "$(hash FreSH.exe)" \
+                                  "$(hash FreSH-Setup-arm64.exe)" "$(hash FreSH-arm64.exe)"
+          git diff --stat
+
+      - name: Submit the winget packages
+        if: startsWith(github.ref, 'refs/tags/v') && env.PRERELEASE == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "WINGET_TOKEN is not set, so the winget pull requests are not opened"
+            echo "see manifests/README.md for opening them by hand"
+            exit 0
+          fi
+          bash tools/winget-submit.sh "$VERSION"
+
+      - name: Open the manifests pull request
+        if: startsWith(github.ref, 'refs/tags/v') && env.PRERELEASE == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN || github.token }}
+        run: |
+          branch="chore/bump-manifests-$VERSION"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git add bucket manifests
+          git commit -m "chore: scoop and the winget manifests carry $VERSION"
+          git push origin "$branch"
+          gh pr create --base master --head "$branch" \
+            --title "chore: scoop and the winget manifests carry $VERSION" \
+            --body "Stamped by the v$VERSION release. Scoop sees $VERSION once this is on master."
