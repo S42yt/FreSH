@@ -92,3 +92,13 @@ printf 'child %s %s %s\n' "$?" "${child_only:-unset}" "$outer"
 [ -f child.sh ] && printf 'still here\n'
 command -v shown > /dev/null 2>&1 || printf 'no function\n'
 rm -f child.sh
+
+printf 'printf "staged\\n"\n' > stage.sh
+chmod +x stage.sh
+./stage.sh | cat
+rm -f stage.sh
+
+for i in 1; do
+    break 5
+done
+printf 'after a deep break\n'

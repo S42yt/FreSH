@@ -76,6 +76,7 @@ typedef struct {
     int returning;
     int break_level;
     int continue_level;
+    int loops;
     int condition_depth;
     int line;
     int errexit;
@@ -142,6 +143,7 @@ static void frame_swap(Frame *f) {
     swap_int(&shell.returning, &f->returning);
     swap_int(&shell.break_level, &f->break_level);
     swap_int(&shell.continue_level, &f->continue_level);
+    swap_int(&shell.loops, &f->loops);
     swap_int(&shell.condition_depth, &f->condition_depth);
     swap_int(&shell.line, &f->line);
     swap_int(&shell.errexit, &f->errexit);

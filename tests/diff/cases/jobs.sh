@@ -142,3 +142,15 @@ disown -r
 jobs
 kill $p
 echo "disown -r: $?"
+
+bg_shown() {
+    printf 'background got %s\n' "$1"
+}
+bg_outer() {
+    bg_shown "$1" &
+    wait
+    { printf 'group got %s of %s\n' "$2" "$#"; } &
+    wait
+}
+bg_outer first second
+(set -e; { false; printf 'errexit ignored\n'; } & wait)

@@ -85,3 +85,17 @@ shopt -o pipefail
 shopt -uo pipefail
 shopt -Z 2> /dev/null
 printf 'bad option %s\n' "$?"
+
+(set -e)
+captured=$(set -e)
+echo | { set -e; }
+false
+printf 'errexit stayed inside\n'
+set -- p q
+(set -- a b c)
+captured=$(set -- a b c)
+echo | { set -- a b c; }
+printf 'still %s\n' "$#"
+(set -u)
+captured=$(set -u)
+printf 'nounset off [%s]\n' "$never_set_here"

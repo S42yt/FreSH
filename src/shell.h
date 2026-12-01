@@ -17,6 +17,7 @@ typedef struct {
     int last_status;
     int break_level;
     int continue_level;
+    int loops;
     int returning;
     int depth;
     int errexit;
