@@ -184,6 +184,70 @@ int function_name_prefix(const char *prefix, size_t length) {
     return table_has_prefix(&function_table, prefix, length);
 }
 
+typedef struct {
+    StrList params;
+    int options[5];
+    Table functions;
+    Table stars;
+    Table *outer;
+} Isolated;
+
+static Table *function_outer;
+static int *const isolated_options[] = {&shell.errexit, &shell.nounset, &shell.xtrace,
+                                        &shell.pipefail, &shell.noglob};
+
+static int function_inherited(void *body) {
+    StrList names;
+    sl_init(&names);
+    table_names(function_outer, &names);
+    int found = 0;
+    for (size_t i = 0; i < names.len && !found; i++)
+        found = table_get(function_outer, names.items[i]) == body;
+    sl_free(&names);
+    return found;
+}
+
+static void function_release_isolated(void *body) {
+    if (!function_inherited(body)) function_release(body);
+}
+
+static void table_copy(Table *to, const Table *from, void (*release)(void *value)) {
+    table_init(to, 32, 0, release);
+    StrList names;
+    sl_init(&names);
+    table_names(from, &names);
+    for (size_t i = 0; i < names.len; i++)
+        table_put(to, names.items[i], table_get(from, names.items[i]));
+    sl_free(&names);
+}
+
+static void isolate(Isolated *saved) {
+    for (int i = 0; i < 5; i++) saved->options[i] = *isolated_options[i];
+    saved->params = shell.params;
+    sl_init(&shell.params);
+    for (size_t i = 0; i < saved->params.len; i++)
+        sl_push_copy(&shell.params, saved->params.items[i]);
+
+    saved->functions = function_table;
+    saved->stars = star_table;
+    saved->outer = function_outer;
+    table_copy(&function_table, &saved->functions, function_release_isolated);
+    table_copy(&star_table, &saved->stars, NULL);
+    function_outer = &saved->functions;
+}
+
+static void unisolate(Isolated *saved) {
+    for (int i = 0; i < 5; i++) *isolated_options[i] = saved->options[i];
+    sl_free(&shell.params);
+    shell.params = saved->params;
+
+    table_free(&function_table);
+    table_free(&star_table);
+    function_table = saved->functions;
+    star_table = saved->stars;
+    function_outer = saved->outer;
+}
+
 static void pathext_list(StrList *out) {
 #ifdef _WIN32
     const char *pathext = var_get("PATHEXT");
@@ -1678,8 +1742,9 @@ static int exec_pipeline(Node *node) {
 
         if (stage_input) io.in = stage_input;
 
+        int in_process = stage_runs_in_process(stages[i]);
         if (i < count - 1) {
-            if (stage_runs_in_process(stages[i])) {
+            if (in_process) {
                 spool = spool_acquire();
                 if (!spool) {
                     shell_error("cannot create pipeline buffer");
@@ -1698,7 +1763,10 @@ static int exec_pipeline(Node *node) {
         }
 
         HANDLE spawned = NULL;
+        Isolated saved;
+        if (in_process) isolate(&saved);
         status = exec_command(stages[i], io, 0, &spawned);
+        if (in_process) unisolate(&saved);
         stage_status[i] = status;
         if (spawned) {
             proc_stage[process_count] = i;
@@ -2564,6 +2632,8 @@ static int exec_switch(Node *node) {
         char cwd[PATH_BUF];
         GetCurrentDirectoryA(sizeof(cwd), cwd);
         void *snapshot = vars_snapshot();
+        Isolated saved;
+        isolate(&saved);
         char **traps[] = {&shell.trap_exit, &shell.trap_err,  &shell.trap_debug,
                           &shell.trap_return, &shell.trap_hup, &shell.trap_int,
                           &shell.trap_quit, &shell.trap_term};
@@ -2593,6 +2663,7 @@ static int exec_switch(Node *node) {
             free(*traps[i]);
             *traps[i] = outer_traps[i];
         }
+        unisolate(&saved);
         vars_restore(snapshot);
         SetCurrentDirectoryA(cwd);
         break;
@@ -2917,6 +2988,8 @@ int exec_subshell(const char *text) {
     char cwd[PATH_BUF];
     GetCurrentDirectoryA(sizeof(cwd), cwd);
     void *snapshot = vars_snapshot();
+    Isolated saved;
+    isolate(&saved);
     int was_running = shell.running;
 
     isolation++;
@@ -2927,6 +3000,7 @@ int exec_subshell(const char *text) {
         status = shell.last_status;
     }
 
+    unisolate(&saved);
     vars_restore(snapshot);
     SetCurrentDirectoryA(cwd);
     return status;
@@ -3100,6 +3174,8 @@ int capture_command(const char *command, StrBuf *out) {
     char cwd[PATH_BUF];
     GetCurrentDirectoryA(sizeof(cwd), cwd);
     void *snapshot = vars_snapshot();
+    Isolated saved;
+    isolate(&saved);
     int was_running = shell.running;
 
     isolation++;
@@ -3110,6 +3186,7 @@ int capture_command(const char *command, StrBuf *out) {
         shell.running = was_running;
         status = shell.last_status;
     }
+    unisolate(&saved);
     vars_restore(snapshot);
     SetCurrentDirectoryA(cwd);
 

@@ -92,6 +92,16 @@ show_zero() {
 }
 show_zero
 
+(inside_paren() { :; })
+captured=$(inside_capture() { :; })
+echo | { inside_pipe() { :; }; }
+type inside_paren > /dev/null 2>&1 || printf 'paren function stayed inside\n'
+type inside_capture > /dev/null 2>&1 || printf 'capture function stayed inside\n'
+type inside_pipe > /dev/null 2>&1 || printf 'pipe function stayed inside\n'
+kept() { printf 'outer kept\n'; }
+(kept() { printf 'inner kept\n'; }; kept)
+kept
+
 printf 'printf "%%s %%s\\n" "$0" "$1" > sourced.out\nexit 7\n' > sourced.sh
 printf '. ./sourced.sh given\nprintf "not reached\\n"\n' > sources.sh
 chmod +x sources.sh
