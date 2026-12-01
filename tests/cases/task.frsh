@@ -52,6 +52,12 @@ task wait hello
 check task_rerun_log "$(task log hello)" again
 check task_rerun_replaces "$(task | grep -c '^  hello ')" 1
 
+task run quick_again true
+sleep 0.3
+task run quick_again echo again 2> /dev/null
+check task_reuse_finished_name "$?" 0
+task wait quick_again
+
 task wait
 check task_wait_all "$?" 143
 
