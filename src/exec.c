@@ -1052,7 +1052,8 @@ static int assign_from_word(char *word) {
 static int call_function(Node *body, const StrList *args) {
     StrList saved = shell.params;
     sl_init(&shell.params);
-    for (size_t i = 0; i < args->len; i++) sl_push_copy(&shell.params, args->items[i]);
+    for (size_t i = 0; i < args->len; i++)
+        sl_push_copy(&shell.params, i == 0 && saved.len > 0 ? saved.items[0] : args->items[i]);
 
     const char *previous = var_get("FUNCNAME");
     char *restore = previous ? xstrdup(previous) : NULL;

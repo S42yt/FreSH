@@ -85,3 +85,9 @@ table abcdefgh 123456
 
 unset -f greet
 if command -v greet > /dev/null 2>&1; then printf 'still here\n'; else printf 'gone\n'; fi
+
+zero=$0
+show_zero() {
+    [ "$0" = "$zero" ] && printf 'function keeps the script name\n'
+}
+show_zero
