@@ -1209,25 +1209,27 @@ static int builtin_using(int argc, char **argv) {
     return status;
 }
 
-static int man_system(const char *name) {
+static int man_system(int count, char **names) {
     char path[PATH_BUF];
     if (!resolve_command("man", path, sizeof(path))) return -1;
     StrBuf command;
     sb_init(&command);
     sb_put_quoted(&command, path);
-    sb_putc(&command, ' ');
-    sb_put_quoted(&command, name);
+    for (int i = 0; i < count; i++) {
+        sb_putc(&command, ' ');
+        sb_put_quoted(&command, names[i]);
+    }
     int status = exec_text(command.data);
     sb_free(&command);
     return status;
 }
 
-static int man_one(const char *name) {
+static int man_one(char *name) {
     char path[PATH_BUF];
     int bundled = coreutil_lookup(name) && (coreutil_preferred(name) || !resolve_command(name, path, sizeof(path)));
     if ((builtin_lookup(name) || bundled) && help_page(name)) return 0;
 
-    int status = man_system(name);
+    int status = man_system(1, &name);
     if (status >= 0) return status;
     if (help_page(name)) return 0;
     shell_error("No manual entry for %s", name);
@@ -1237,6 +1239,13 @@ static int man_one(const char *name) {
 static int builtin_man(int argc, char **argv) {
     if (argc < 2) {
         shell_error("What manual page do you want?");
+        return 1;
+    }
+    for (int i = 1; i < argc; i++) {
+        if (argv[i][0] != '-' && !isdigit((unsigned char)argv[i][0])) continue;
+        int status = man_system(argc - 1, argv + 1);
+        if (status >= 0) return status;
+        shell_error("man: %s needs the system man, which is not installed", argv[i]);
         return 1;
     }
     int status = 0;

@@ -96,6 +96,8 @@ check man_names_a_builtin "$(man cd | grep -c 'cd - change the working directory
 check man_has_a_synopsis "$(man cd | grep -c '^SYNOPSIS')" 1
 check man_needs_a_name "$(man 2> /dev/null; echo $?)" 1
 ok man_unknown_fails "$(man fresh-no-such-page > /dev/null 2>&1 || echo yes)"
+check man_section_goes_to_system "$(man 3 printf 2> /dev/null | grep -c 'printf - print with a format')" 0
+check man_option_goes_to_system "$(man -w cd 2> /dev/null | grep -c 'cd - change the working directory')" 0
 check read_without_timeout "$(echo hi | { read v; echo "$v"; })" hi
 
 false | true
