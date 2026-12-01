@@ -102,6 +102,23 @@ true
 check action_survives_redefine "$act_hits" 2
 action stop act_redefine
 
+act_ticks=""
+*act_shared() { while :; do yield command; act_ticks+="$1 "; done; }
+act_shared one
+act_shared two
+*act_shared() { :; }
+action stop act_shared
+true
+true
+check action_shared_body_survives "$act_ticks" "one two two two "
+action stop act_shared
+
+*act_inner() { action stop act_outer; }
+*act_outer() { act_inner; act_outer_went_on=yes; }
+act_outer
+check action_stop_caller "${act_outer_went_on-no}" no
+check action_stop_caller_gone "$(action list | grep -c act_outer)" 0
+
 printf '#! fresh_action\n*act_from_file() { while :; do yield prompt; done; }\n' > "$work/one.frsh"
 action run "$work/one.frsh"
 check action_run_file "$(action list | grep -c 'act_from_file.*waiting for the prompt.*one.frsh')" 1
@@ -113,5 +130,5 @@ check action_stop_all "$(action list)" "  no actions running"
 
 check help_yield "$(help yield | grep -c 'FRESH_EVENT')" 1
 
-unset -f act_commands act_line act_pattern act_noisy act_cd act_after act_change act_local act_params act_exit act_quick act_capture act_redefine act_from_file act_usage
+unset -f act_commands act_line act_pattern act_noisy act_cd act_after act_change act_local act_params act_exit act_quick act_capture act_redefine act_shared act_inner act_outer act_from_file act_usage
 rm -r "$work"

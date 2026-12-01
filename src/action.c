@@ -111,6 +111,7 @@ typedef struct {
     char *event_arg;
     int event_status;
     int stop;
+    int active;
     int finished;
     int status;
 } Action;
@@ -201,14 +202,17 @@ static void resume(Action *a) {
     a->scopes = NULL;
 
     running_action = a;
+    a->active = 1;
     signal_post(a->go);
     signal_wait(a->done);
+    a->active = 0;
     running_action = previous;
 
     a->scopes = scope_detach(a->scope_base);
     frame_swap(&a->frame);
     var_unset("FRESH_EVENT");
     var_unset("FRESH_EVENT_ARG");
+    if (previous && previous->stop) shell.running = 0;
 }
 
 static void action_free(Action *a) {
@@ -226,10 +230,23 @@ static void action_free(Action *a) {
     free(a);
 }
 
+static int reapable(const Action *a) {
+    return a->finished && a != running_action;
+}
+
+static void hand_over_bodies(Action *a) {
+    for (size_t i = 0; i < a->adopted_len; i++) {
+        if (action_adopt(a->adopted[i])) a->adopted[i] = NULL;
+    }
+}
+
 static void reap(void) {
+    for (size_t i = 0; i < action_count; i++) {
+        if (reapable(actions[i])) hand_over_bodies(actions[i]);
+    }
     size_t kept = 0;
     for (size_t i = 0; i < action_count; i++) {
-        if (actions[i]->finished && actions[i] != running_action) action_free(actions[i]);
+        if (reapable(actions[i])) action_free(actions[i]);
         else actions[kept++] = actions[i];
     }
     action_count = kept;
@@ -469,8 +486,10 @@ int builtin_yield(int argc, char **argv) {
     a->duration = duration;
     if (wait == WAIT_CHANGE) a->stamp = file_stamp(argument);
 
-    signal_post(a->done);
-    signal_wait(a->go);
+    if (!a->stop) {
+        signal_post(a->done);
+        signal_wait(a->go);
+    }
 
     if (a->stop) {
         shell.running = 0;
@@ -487,9 +506,8 @@ static void stop_action(Action *a) {
         shell.running = 0;
         return;
     }
-    if (a == running_action) return;
     a->stop = 1;
-    resume(a);
+    if (!a->active) resume(a);
 }
 
 static void describe_wait(const Action *a, StrBuf *out) {
