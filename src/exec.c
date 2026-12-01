@@ -1415,6 +1415,10 @@ static int exec_simple(Node *node, IoSet io, int background, HANDLE *async_out) 
     if (node->line > 0) shell.line = node->line;
     expand_forget_substitution_status();
     expand_words(&node->words, &words);
+    if (!shell.running) {
+        sl_free(&words);
+        return shell.last_status;
+    }
 
     Substitution pending[8];
     int substitutions = substitute_processes(&words, pending, 8);

@@ -38,6 +38,15 @@ static const char *name_value(const char *name) {
     return isdigit((unsigned char)name[0]) ? param_get(atoi(name)) : var_get(name);
 }
 
+static const char *bound_value(const char *name, const char *value) {
+    if (!value && shell.nounset) {
+        shell_error("%s: unbound variable", name);
+        shell.last_status = 1;
+        if (!shell.interactive) shell.running = 0;
+    }
+    return value;
+}
+
 static void field_flush(Expander *ex) {
     if (!ex->has_content) return;
     char *value = xstrdup(ex->field.data);
@@ -166,7 +175,8 @@ static char *special_value(char c) {
         break;
     default:
         if (isdigit((unsigned char)c)) {
-            const char *value = param_get(c - '0');
+            char digit[2] = {c, '\0'};
+            const char *value = bound_value(digit, param_get(c - '0'));
             sb_puts(&sb, value ? value : "");
         }
         break;
@@ -463,7 +473,7 @@ static char *brace_expand(const char *body) {
             return sb_take(&sb);
         }
         char *resolved = expand_single(index);
-        const char *value = var_get_element(name, resolved);
+        const char *value = bound_value(body, var_get_element(name, resolved));
         free(resolved);
         return xstrdup(value ? value : "");
     }
@@ -522,7 +532,7 @@ static char *brace_expand(const char *body) {
         if (operator == '@' && rest[0] && !rest[1]) {
             memcpy(name, body, name_length);
             name[name_length] = '\0';
-            const char *value = name_value(name);
+            const char *value = bound_value(name, name_value(name));
             const char *text = value ? value : "";
 
             if (rest[0] == 'U') return change_case(text, 1, 1);
@@ -542,6 +552,7 @@ static char *brace_expand(const char *body) {
             memcpy(name, body, name_length);
             name[name_length] = '\0';
             const char *value = name_value(name);
+            if (operator != ':' || !strchr("-+=?", *rest)) bound_value(name, value);
             char *text = xstrdup(value ? value : "");
 
             if (operator == '#' || operator == '%') {
@@ -632,12 +643,12 @@ static char *brace_expand(const char *body) {
     const char *colon = strpbrk(body, ":-+=?");
     if (!colon) {
         if (isdigit((unsigned char)body[0])) {
-            const char *value = name_value(body);
+            const char *value = bound_value(body, name_value(body));
             return xstrdup(value ? value : "");
         }
         if (!body[1] && !isalpha((unsigned char)body[0]) && body[0] != '_')
             return special_value(body[0]);
-        const char *value = var_get(body);
+        const char *value = bound_value(body, var_get(body));
         return xstrdup(value ? value : "");
     }
 
@@ -882,11 +893,7 @@ static void expand_dollar(Expander *ex, const char **p, int in_quotes) {
     }
     if (isalpha((unsigned char)c) || c == '_') {
         char *name = read_name(p);
-        const char *value = var_get(name);
-        if (shell.nounset && !var_exists(name)) {
-            shell_error("%s: unbound variable", name);
-            shell.running = 0;
-        }
+        const char *value = bound_value(name, var_get(name));
         free(name);
         if (in_quotes) field_add_quoted(ex, value ? value : "", value ? strlen(value) : 0);
         else field_add_split(ex, value);
