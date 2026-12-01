@@ -24,6 +24,8 @@ cp src dst; echo "status $?"
 cp -r src dst; cat dst/a dst/sub/b
 cp -R src dst; cat dst/src/a
 cp -n f2 f3; echo "status $?"
+cp f2 f2; echo "status $? $(cat f2)"
+cp -f f2 ./f2; echo "status $? $(cat f2)"
 mv f4 f5; test -f f5 && ! test -f f4 && echo moved
 mv f5 d1; cat d1/f5
 mv -v d1/f5 f6
@@ -49,6 +51,7 @@ stat missing; echo "status $?"
 stat; echo "status $?"
 touch -r stamped copied; stat -c '%Y' copied
 touch -d @86400 epoch; stat -c '%Y' epoch
+touch -a epoch; stat -c '%Y' epoch
 echo hello > sized
 du -b sized
 du -b src

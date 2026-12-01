@@ -1740,28 +1740,9 @@ int test_unary(char op, const char *arg) {
     }
 }
 
-static int same_file(const char *left, const char *right) {
-#ifdef _WIN32
-    char a[PATH_BUF];
-    char b[PATH_BUF];
-    if (GetFileAttributesA(left) == INVALID_FILE_ATTRIBUTES ||
-        GetFileAttributesA(right) == INVALID_FILE_ATTRIBUTES)
-        return 0;
-    if (!GetFullPathNameA(left, sizeof(a), a, NULL) || !GetFullPathNameA(right, sizeof(b), b, NULL))
-        return 0;
-    path_to_slashes(a);
-    path_to_slashes(b);
-    return _stricmp(a, b) == 0;
-#else
-    struct stat a;
-    struct stat b;
-    return stat(left, &a) == 0 && stat(right, &b) == 0 && a.st_dev == b.st_dev && a.st_ino == b.st_ino;
-#endif
-}
-
 int test_file_binary(const char *op, const char *left, const char *right, int *result) {
     if (strcmp(op, "-ef") == 0) {
-        *result = same_file(left, right);
+        *result = path_same_file(left, right);
         return 1;
     }
     if (strcmp(op, "-nt") != 0 && strcmp(op, "-ot") != 0) return 0;
