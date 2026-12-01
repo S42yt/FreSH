@@ -372,11 +372,11 @@ int var_assign(const char *target, const char *value) {
     char *base = xstrndup(target, (size_t)(open - target));
     char *index = xstrndup(open + 1, strlen(open + 1) - 1);
     char *resolved = expand_single(index);
-    var_set_element(base, resolved, value);
+    int status = var_set_element(base, resolved, value);
     free(resolved);
     free(index);
     free(base);
-    return 0;
+    return status;
 }
 
 int var_is_exported(const char *name) {
@@ -430,6 +430,17 @@ void var_set_array(const char *name, const StrList *values, VarKind kind) {
     }
 }
 
+static long next_index(const Entry *e) {
+    if (e->kind != VAR_INDEXED || !e->keys.len) return (long)e->keys.len;
+    return atol(e->keys.items[e->keys.len - 1]) + 1;
+}
+
+static void insert_at(StrList *list, size_t at, char *item) {
+    sl_push(list, item);
+    memmove(list->items + at + 1, list->items + at, (list->len - 1 - at) * sizeof(char *));
+    list->items[at] = item;
+}
+
 static const char *indexed_key(Entry *e, const char *index, char *buffer, size_t size) {
     if (e->kind == VAR_ASSOC) return index;
     const char *digits = index[0] == '-' ? index + 1 : index;
@@ -439,7 +450,7 @@ static const char *indexed_key(Entry *e, const char *index, char *buffer, size_t
     }
     int ok = 1;
     long n = numeric ? atol(index) : eval_arith(index, &ok);
-    if (n < 0) n += (long)e->values.len;
+    if (n < 0) n += next_index(e);
     snprintf(buffer, size, "%ld", n);
     return buffer;
 }
@@ -453,11 +464,11 @@ static int index_position(Entry *e, const char *index) {
     return -1;
 }
 
-void var_set_element(const char *name, const char *index, const char *value) {
+int var_set_element(const char *name, const char *index, const char *value) {
     Entry *e = find(name);
     if (e && e->readonly) {
         shell_error("%s: is read only", name);
-        return;
+        return 1;
     }
     if (!e) {
         e = add(name);
@@ -479,11 +490,20 @@ void var_set_element(const char *name, const char *index, const char *value) {
     if (position >= 0) {
         free(e->values.items[position]);
         e->values.items[position] = cased_copy(e, value);
-        return;
+        return 0;
     }
     char resolved[24];
-    sl_push_copy(&e->keys, indexed_key(e, index, resolved, sizeof(resolved)));
-    sl_push(&e->values, cased_copy(e, value));
+    const char *key = indexed_key(e, index, resolved, sizeof(resolved));
+    long number = atol(key);
+    if (e->kind == VAR_INDEXED && number < 0) {
+        shell_error("%s[%s]: bad array subscript", name, index);
+        return 1;
+    }
+    size_t at = e->keys.len;
+    while (e->kind == VAR_INDEXED && at > 0 && atol(e->keys.items[at - 1]) > number) at--;
+    insert_at(&e->keys, at, xstrdup(key));
+    insert_at(&e->values, at, cased_copy(e, value));
+    return 0;
 }
 
 int var_unset_element(const char *name, const char *index) {
@@ -654,9 +674,9 @@ void var_append(const char *name, const char *value) {
         return;
     }
     char index[32];
-    snprintf(index, sizeof(index), "%zu", e->values.len);
+    snprintf(index, sizeof(index), "%ld", next_index(e));
     sl_push_copy(&e->keys, index);
-    sl_push_copy(&e->values, value);
+    sl_push(&e->values, cased_copy(e, value));
 }
 
 void vars_list(StrList *out) {

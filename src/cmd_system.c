@@ -1835,6 +1835,14 @@ static int hash_stream(FILE *f, int algorithm, char *out, size_t out_size) {
 
 #endif
 
+int file_sha256(const char *path, char *out, size_t out_size) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    int ok = hash_stream(f, 3, out, out_size);
+    fclose(f);
+    return ok;
+}
+
 static int hash_command(int argc, char **argv, int algorithm) {
     const char *tool = algorithm == 1 ? "md5sum" : algorithm == 2 ? "sha1sum" : algorithm == 3 ? "sha256sum" : "sha512sum";
     static const OptSpec specs[] = {{'b', "binary", 0}, {'c', "check", 0}, {'t', "text", 0}, {'z', "zero", 0},

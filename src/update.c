@@ -15,6 +15,7 @@
 #include <wininet.h>
 #endif
 
+#include "commands.h"
 #include "complete.h"
 #include "config.h"
 #include "keys.h"
@@ -30,6 +31,7 @@
 #define RELEASE_PAGE "https://github.com/S42yt/FreSH/releases"
 #define DOWNLOAD_FORMAT "https://github.com/S42yt/FreSH/releases/download/v%s/%s"
 #define BINARY_FORMAT "https://github.com/S42yt/FreSH/releases/download/v%s/fresh-%s-%s"
+#define FIRST_CHECKSUMMED_VERSION "26.10.0"
 #define USER_AGENT "FreSH-updater"
 
 #if defined(__APPLE__)
@@ -412,13 +414,15 @@ static int http_fetch(const char *url, StrBuf *body, const char *save_to) {
     if (ok) {
         char buffer[8192];
         DWORD read = 0;
-        while (internet_read(request, buffer, sizeof(buffer), &read) && read > 0) {
-            if (file) fwrite(buffer, 1, read, file);
-            else sb_putn(body, buffer, read);
+        BOOL more;
+        while ((more = internet_read(request, buffer, sizeof(buffer), &read)) && read > 0) {
+            if (!file) sb_putn(body, buffer, read);
+            else if (fwrite(buffer, 1, read, file) != read) break;
         }
+        if (!more || read > 0) ok = 0;
     }
 
-    if (file) fclose(file);
+    if (file && fclose(file) != 0) ok = 0;
     if (request) internet_close(request);
     if (connection) internet_close(connection);
     internet_close(session);
@@ -508,6 +512,34 @@ static int platform_supports(const char *version) {
 #endif
 }
 
+static int download_matches(const char *version, const char *asset, const char *path) {
+    if (!at_least(version, FIRST_CHECKSUMMED_VERSION)) return 1;
+
+    char url[512];
+    snprintf(url, sizeof(url), DOWNLOAD_FORMAT, version, "SHA256SUMS.txt");
+    StrBuf sums;
+    sb_init(&sums);
+    char actual[160];
+    int matches = 0;
+    if (http_fetch(url, &sums, NULL) && file_sha256(path, actual, sizeof(actual))) {
+        char *line = sums.data;
+        while (line && *line) {
+            char *end = strchr(line, '\n');
+            if (end) *end = '\0';
+            char hash[160];
+            char name[256];
+            if (sscanf(line, "%159s %255s", hash, name) == 2 &&
+                strcmp(name[0] == '*' ? name + 1 : name, asset) == 0) {
+                matches = _stricmp(hash, actual) == 0;
+                break;
+            }
+            line = end ? end + 1 : NULL;
+        }
+    }
+    sb_free(&sums);
+    return matches;
+}
+
 #ifndef _WIN32
 
 static int install_update(const char *version) {
@@ -520,6 +552,8 @@ static int install_update(const char *version) {
 
     char url[512];
     snprintf(url, sizeof(url), BINARY_FORMAT, version, FRESH_OS, FRESH_ARCH);
+    char asset[64];
+    snprintf(asset, sizeof(asset), "fresh-%s-%s", FRESH_OS, FRESH_ARCH);
 
     char exe[PATH_BUF];
     if (!GetModuleFileNameA(NULL, exe, sizeof(exe))) return 1;
@@ -530,6 +564,11 @@ static int install_update(const char *version) {
     if (!http_fetch(url, NULL, staged)) {
         unlink(staged);
         shell_error("update: could not download %s", url);
+        return 1;
+    }
+    if (!download_matches(version, asset, staged)) {
+        unlink(staged);
+        shell_error("update: %s does not match SHA256SUMS.txt, nothing was installed", url);
         return 1;
     }
     chmod(staged, 0755);
@@ -568,7 +607,13 @@ static int install_update(const char *version) {
 
     printf("  %sdownloading %s%s\n", style(S_DIM), url, style(S_RESET));
     if (!http_fetch(url, NULL, setup)) {
+        DeleteFileA(setup);
         shell_error("update: could not download %s", url);
+        return 1;
+    }
+    if (!download_matches(version, installer_name(version), setup)) {
+        DeleteFileA(setup);
+        shell_error("update: %s does not match SHA256SUMS.txt, nothing was installed", url);
         return 1;
     }
 

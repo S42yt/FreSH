@@ -45,3 +45,19 @@ joined=$(printf 'x\ny\n')
 printf '[%s]\n' "$joined"
 for part in $joined; do printf '<%s>' "$part"; done
 printf '\n'
+
+set --
+for word in "$@"; do printf 'loop %s\n' "$word"; done
+printf '<%s>' a "$@" b x"$@"y "${@:2}" "$*" "${*}" c
+printf '\n'
+none=()
+printf '<%s>' a "${none[@]}" x"${none[@]}" "${none[@]}"y "${none[*]}" "${none[@]:1}" b
+printf '\n'
+no_arguments() {
+    printf '<%s>' a "$@" "$#" b
+    printf '\n'
+}
+no_arguments
+set -- p
+printf '<%s>' a "${@:2}" "${@:5}" "$@" b
+printf '\n'

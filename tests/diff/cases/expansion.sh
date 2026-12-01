@@ -69,3 +69,19 @@ upper_positional() {
     printf '%s %s\n' "${1^^}" "${2,,}"
 }
 upper_positional lower UPPER
+
+phrase='hello world'
+printf '%s\n' "${phrase^^o}" "${phrase^h}" "${phrase^e}" "${phrase^^[lw]}"
+shout=HELLO
+printf '%s\n' "${shout,,L}" "${shout,H}" "${shout,E}"
+
+set --
+printf '[%s]\n' "${@:-none}" "${*:-none}"
+printf '[%s]\n' "${@:+alt}"
+set -- one 'two three'
+printf '<%s>' "${@:-none}" "${*:+alt}" "${@:+alt}" "${@:1:1}"
+printf '\n'
+empty_list=()
+single=(x)
+printf '[%s]\n' "${empty_list[@]:-def}" "${single[@]:+alt}" "${single[*]:-def}"
+printf '[%s]\n' "${empty_list[*]:+alt}"

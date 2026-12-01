@@ -25,3 +25,6 @@ printf 'y\nz\n' | sort -o out.txt; cat out.txt
 sort words.txt words.txt | uniq -c
 sort missing.txt; echo "status $?"
 sort -k 0 words.txt; echo "status $?"
+printf 'b\na\n' | sort -n -u
+printf 'b 1\na 1\nc 0\n' | sort -k2,2nr -u
+printf 'a\n' | sort -o /nonexist/x; echo "status $?"

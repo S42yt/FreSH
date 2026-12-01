@@ -139,6 +139,7 @@ static int task_run(int argc, char **argv) {
         shell_error("task: %s: a name is letters, digits, _ . and -, starting with a letter", name);
         return 2;
     }
+    jobs_refresh();
     Task *old = task_find(name);
     if (old && !old->finished) {
         shell_error("task: %s is still running", name);

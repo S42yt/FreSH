@@ -74,5 +74,6 @@ long long cmd_parse_number(const char *tool, const char *what, const char *text,
 const char *cmd_name(const char *path);
 int cmd_want_stdin(const Args *args);
 int cmd_status_from_errno(void);
+int file_sha256(const char *path, char *out, size_t out_size);
 
 #endif

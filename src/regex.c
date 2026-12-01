@@ -64,9 +64,18 @@ typedef struct {
     const char *text;
     int start[REGEX_GROUPS];
     int end[REGEX_GROUPS];
-    int steps;
+    long steps;
+    int depth;
+    int exhausted;
     int icase;
 } State;
+
+#define REGEX_STEP_LIMIT 50000000L
+#ifdef _WIN32
+#define REGEX_DEPTH_LIMIT 4000
+#else
+#define REGEX_DEPTH_LIMIT 30000
+#endif
 
 static int same_char(const State *st, char a, char b) {
     if (a == b) return 1;
@@ -361,30 +370,55 @@ static int match_cont(Cont *k, const char *pos, State *st) {
     return match_node(k->node, pos, k->next, st);
 }
 
+static int is_single_char(const RegexNode *node) {
+    return node && (node->kind == R_CHAR || node->kind == R_ANY || node->kind == R_CLASS);
+}
+
+static int char_matches(RegexNode *node, const char *pos, const State *st) {
+    if (!*pos) return 0;
+    if (node->kind == R_CHAR) return same_char(st, *pos, node->ch);
+    if (node->kind == R_ANY) return 1;
+    int has = set_has(node, (unsigned char)*pos);
+    if (!has && st->icase) {
+        unsigned char lower = (unsigned char)tolower((unsigned char)*pos);
+        unsigned char upper = (unsigned char)toupper((unsigned char)*pos);
+        has = set_has(node, lower) || set_has(node, upper);
+    }
+    return node->negate ? !has : has;
+}
+
+static int match_repeat_char(RegexNode *repeat, const char *pos, Cont *k, State *st) {
+    long count = 0;
+    while ((repeat->max < 0 || count < repeat->max) && char_matches(repeat->child, pos + count, st)) count++;
+    for (; count >= repeat->min && !st->exhausted; count--) {
+        if (match_cont(k, pos + count, st)) return 1;
+    }
+    return 0;
+}
+
+static int match_step(RegexNode *node, const char *pos, Cont *k, State *st);
+
 static int match_node(RegexNode *node, const char *pos, Cont *k, State *st) {
-    if (++st->steps > 400000) return 0;
+    if (st->exhausted) return 0;
+    if (++st->steps > REGEX_STEP_LIMIT || st->depth >= REGEX_DEPTH_LIMIT) {
+        st->exhausted = 1;
+        return 0;
+    }
+    st->depth++;
+    int matched = match_step(node, pos, k, st);
+    st->depth--;
+    return matched;
+}
+
+static int match_step(RegexNode *node, const char *pos, Cont *k, State *st) {
     if (!node) return match_cont(k, pos, st);
 
     switch (node->kind) {
     case R_CHAR:
-        if (!*pos || !same_char(st, *pos, node->ch)) return 0;
-        return match_cont(k, pos + 1, st);
-
     case R_ANY:
-        if (!*pos) return 0;
+    case R_CLASS:
+        if (!char_matches(node, pos, st)) return 0;
         return match_cont(k, pos + 1, st);
-
-    case R_CLASS: {
-        if (!*pos) return 0;
-        int has = set_has(node, (unsigned char)*pos);
-        if (!has && st->icase) {
-            unsigned char lower = (unsigned char)tolower((unsigned char)*pos);
-            unsigned char upper = (unsigned char)toupper((unsigned char)*pos);
-            has = set_has(node, lower) || set_has(node, upper);
-        }
-        if (node->negate ? has : !has) return 0;
-        return match_cont(k, pos + 1, st);
-    }
 
     case R_BOL:
         if (pos != st->text && pos[-1] != '\n') return 0;
@@ -443,6 +477,7 @@ static int match_node(RegexNode *node, const char *pos, Cont *k, State *st) {
     }
 
     case R_REPEAT: {
+        if (is_single_char(node->child)) return match_repeat_char(node, pos, k, st);
         Cont frame = {NULL, node, 0, NULL, k};
         return match_cont(&frame, pos, st);
     }
@@ -467,10 +502,13 @@ static int run(const char *pattern, const char *text, size_t offset, int flags,
         return 0;
     }
 
+    long steps = 0;
     for (const char *start = text + offset;; start++) {
         State st;
         st.text = text;
-        st.steps = 0;
+        st.steps = steps;
+        st.depth = 0;
+        st.exhausted = 0;
         st.icase = (flags & REGEX_ICASE) != 0;
         for (int i = 0; i < REGEX_GROUPS; i++) {
             st.start[i] = -1;
@@ -487,6 +525,11 @@ static int run(const char *pattern, const char *text, size_t offset, int flags,
             pool_free(&pool);
             return 1;
         }
+        if (st.exhausted) {
+            fprintf(stderr, "FreSH: regular expression too complex for this input: %s\n", pattern);
+            break;
+        }
+        steps = st.steps;
         if (!*start) break;
     }
 
@@ -524,7 +567,7 @@ int regex_search(const char *pattern, const char *text, RegexMatch *match) {
 
 int regex_search_at(const char *pattern, const char *text, size_t offset, int flags,
                     RegexMatch *match) {
-    if (!pattern || !text || offset > strlen(text)) return 0;
+    if (!pattern || !text) return 0;
     return run(pattern, text, offset, flags, match);
 }
 

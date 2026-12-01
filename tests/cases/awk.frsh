@@ -93,6 +93,9 @@ check awk_split_regex "$(awk 'BEGIN { n = split("a1b2c", parts, /[0-9]/); print 
 check awk_assign_record "$(echo one two | awk '{ $0 = "x y z"; print NF }')" 3
 check awk_assign_field_rebuilds "$(echo a b c | awk '{ $2 = "B"; print }')" "a B c"
 check awk_assign_new_field "$(echo a | awk '{ $3 = "c"; print NF, $0 }')" "3 a  c"
+check awk_assign_same_field "$(echo a b | awk '{ $1 = $1; print }')" "a b"
+check awk_assign_same_last_field "$(echo a b | awk '{ $2 = $2; print }')" "a b"
+check awk_missing_file_skips_stdin "$(echo X | awk 1 "$work/missing" 2> /dev/null; echo "status $?")" "status 2"
 check awk_assign_nf "$(echo a b c d | awk '{ NF = 2; print $0 }')" "a b"
 check awk_array_length "$(awk 'BEGIN { a[1]; a[2]; print length(a) }')" 2
 

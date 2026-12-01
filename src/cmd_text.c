@@ -802,7 +802,7 @@ static int cmd_sort(int argc, char **argv) {
     int plain = spec.key_count == 0 && !spec.has_separator && !spec.global.general &&
                 !spec.global.human && !spec.global.version && !spec.global.fold &&
                 !spec.global.blanks && !spec.global.dictionary && !spec.global.nonprinting &&
-                !spec.stable;
+                !spec.stable && !spec.unique;
     if (plain) {
         core_sort_pointers(lines.items, lines.len,
                            spec.global.numeric ? FRESH_SORT_NUMERIC : FRESH_SORT_BYTES);
@@ -825,8 +825,11 @@ static int cmd_sort(int argc, char **argv) {
         out = fopen(output, "wb");
         if (!out) {
             cmd_error("sort", "open failed: %s: %s", output, strerror(errno));
-            status = 2;
-            out = stdout;
+            sb_free(&key_a);
+            sb_free(&key_b);
+            sl_free(&lines);
+            args_free(&args);
+            return 2;
         }
     }
     for (size_t i = 0; i < lines.len; i++) {
@@ -994,7 +997,7 @@ static int cut_line(const char *line, int newline, void *ctx) {
     CutState *cut = ctx;
     (void)newline;
     if (cut->mode == 'f') {
-        if (!strchr(line, cut->delimiter)) {
+        if (!cut->delimiter || !strchr(line, cut->delimiter)) {
             if (!cut->only_delimited) put_line(line, 1);
             return 1;
         }
@@ -1368,6 +1371,7 @@ typedef struct {
     int found_any;
     int error;
     int printed_groups;
+    int dereference;
 } GrepState;
 
 static int fixed_find(const char *text, const char *needle, int icase, size_t *where) {
@@ -1486,11 +1490,11 @@ static int grep_file(GrepState *grep, const char *name, const char *shown) {
                 last_printed = j;
             }
             if (grep->only_matching) {
-                size_t offset = 0, s, e;
+                size_t offset = 0, s, e, length = strlen(text);
                 while (grep_find(grep, text, offset, &s, &e)) {
                     if (e == s) {
                         offset = s + 1;
-                        if (offset > strlen(text)) break;
+                        if (offset > length) break;
                         continue;
                     }
                     grep_prefix(grep, shown, (long)i + 1, ':');
@@ -1547,6 +1551,10 @@ static void grep_tree(GrepState *grep, const char *directory, const char *shown_
         char shown[PATH_BUF];
         if (shown_base && *shown_base) snprintf(shown, sizeof(shown), "%s/%s", shown_base, names.items[i]);
         else snprintf(shown, sizeof(shown), "%s", names.items[i]);
+        if (path_is_link(child) && !grep->dereference) {
+            free(child);
+            continue;
+        }
         if (path_is_dir(child)) grep_tree(grep, child, shown);
         else grep_file(grep, child, shown);
         free(child);
@@ -1592,7 +1600,13 @@ static int cmd_grep(int argc, char **argv) {
     grep.suppress_errors = args_has(&args, 's');
     grep.byte_offset = args_has(&args, 'b');
     grep.null_after_name = args_has(&args, 'Z');
+    grep.dereference = args_has(&args, 'R');
     grep.max_count = args_has(&args, 'm') ? atol(args_value(&args, 'm')) : 0;
+    if (args_has(&args, 'm') && grep.max_count == 0) {
+        sl_free(&grep.patterns);
+        args_free(&args);
+        return 1;
+    }
     int recursive = args_has(&args, 'r') || args_has(&args, 'R');
     int extended = args_has(&args, 'E') || args_has(&args, 'P');
     if (args_has(&args, 'C')) grep.after = grep.before = atoi(args_value(&args, 'C'));
@@ -1631,6 +1645,7 @@ static int cmd_grep(int argc, char **argv) {
         char *piece;
         while ((piece = str_next_field(&cursor, '\n')) != NULL) sl_push_copy(&raw, piece);
         free(copy);
+        if (raw.len == 0) sl_push_copy(&raw, "");
         first_operand = 1;
     }
     for (size_t i = 0; i < raw.len; i++) {
@@ -2122,7 +2137,8 @@ static void sed_substitute(SedCmd *cmd, SedInput *in) {
     long count = 0;
     int replaced = 0;
     int flags = cmd->icase ? REGEX_ICASE : 0;
-    while (offset <= strlen(text)) {
+    size_t length = strlen(text);
+    while (offset <= length) {
         RegexMatch match;
         if (!regex_search_at(cmd->regex, text, offset, flags, &match)) break;
         count++;
@@ -2160,7 +2176,7 @@ static void sed_substitute(SedCmd *cmd, SedInput *in) {
         if (take && !cmd->global) break;
         if (!text[end] && end == start) break;
     }
-    if (offset <= strlen(text)) sb_puts(&out, text + offset);
+    if (offset <= length) sb_puts(&out, text + offset);
     if (replaced) {
         sb_clear(&in->pattern);
         sb_puts(&in->pattern, out.data);
@@ -2448,6 +2464,20 @@ static int cmd_sed(int argc, char **argv) {
 
         int from = program.separate ? g : 0;
         int to = program.separate ? g + 1 : (files ? files : 1);
+        struct stat original;
+        if (in_place && files) {
+            if (stat(names[g], &original) != 0) {
+                cmd_error("sed", "can't read %s: %s", names[g], strerror(errno));
+                status = 2;
+                continue;
+            }
+            if (!S_ISREG(original.st_mode)) {
+                cmd_error("sed", "couldn't edit %s: not a regular file", names[g]);
+                status = 4;
+                continue;
+            }
+        }
+        int unreadable = 0;
         for (int i = from; i < to; i++) {
             const char *name = files ? names[i] : NULL;
             FILE *f;
@@ -2457,6 +2487,7 @@ static int cmd_sed(int argc, char **argv) {
                 if (!f) {
                     cmd_error("sed", "can't read %s: %s", name, strerror(errno));
                     status = 2;
+                    unreadable = 1;
                     continue;
                 }
             }
@@ -2469,6 +2500,7 @@ static int cmd_sed(int argc, char **argv) {
 
         char temp[PATH_BUF] = "";
         if (in_place && files) {
+            if (unreadable) continue;
             snprintf(temp, sizeof(temp), "%s.sedtmp", names[g]);
             in.out = fopen(temp, "wb");
             if (!in.out) {
@@ -2482,6 +2514,9 @@ static int cmd_sed(int argc, char **argv) {
         if (in.out != stdout) {
             fclose(in.out);
             in.out = stdout;
+#ifndef _WIN32
+            chmod(temp, original.st_mode & 07777);
+#endif
             const char *suffix = args_value(&args, 'i');
             if (suffix && *suffix) {
                 char backup[PATH_BUF];

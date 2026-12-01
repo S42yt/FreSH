@@ -16,17 +16,14 @@ bucket is just a git repository, which is why this works straight from here.
 
 ### winget
 
-Not yet. `winget install S42yt.FreSH` searches Microsoft's community index,
-which FreSH has not been submitted to, so it answers *no package found*. The
-manifests are written, validated and laid out the way that index expects, in
-[manifests](../manifests/), so from a clone this works today:
-
 ```powershell
-winget install --manifest manifests\S42yt.FreSH\26.10.0
+winget install S42yt.FreSH            # the full install
+winget install S42yt.FreSH.Portable   # the single executable
 ```
 
-This section loses the "not yet" when the pull request to
-`microsoft/winget-pkgs` is merged.
+Both are in Microsoft's community index. A new version arrives once its pull
+request to `microsoft/winget-pkgs` merges, usually a day or so after the
+release.
 
 ### Portable
 
@@ -191,6 +188,10 @@ fresh update --check     # only say whether there is one
 fresh update --pre       # take prereleases too
 fresh update --selector  # browse every release, arrows move, enter installs
 ```
+
+The download is checked against the release's `SHA256SUMS.txt` before it
+replaces anything, and a file that does not match is thrown away. Releases
+older than 26.10.0 have no checksum file and install unchecked.
 
 On a machine that reaches the internet through a proxy, set `FRESH_PROXY`
 to its address, `http://user:password@host:port` when it asks for a login,

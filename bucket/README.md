@@ -8,8 +8,8 @@ scoop install fresh            # the installer, registers FreSH as a shell
 scoop install fresh-portable   # the single executable, nothing registered
 ```
 
-`checkver` and `autoupdate` point at the release tags and at `SHA256SUMS.txt`,
-so a new release is picked up without editing anything by hand.
+Each stable release stamps new manifests here and opens a pull request with
+them; Scoop sees the version once that is merged.
 
 Scoop verifies the hash itself, so there is no SmartScreen prompt. See
 [verifying a download](../docs/verifying.md).

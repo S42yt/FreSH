@@ -18,11 +18,12 @@ today=$(date -u +%Y-%m-%d)
 download="https://github.com/S42yt/FreSH/releases/download/v$version"
 
 stamp() {
-    sed -i \
+    sed -i.bak \
         -e "s/^\(PackageVersion:\) .*/\1 $version/" \
         -e "s/^\(ReleaseDate:\) .*/\1 $today/" \
         -e "s|/releases/tag/v.*|/releases/tag/v$version|" \
         "$1"
+    rm -f "$1.bak"
 }
 
 promote() {

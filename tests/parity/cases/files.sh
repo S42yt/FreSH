@@ -24,6 +24,8 @@ cp src dst; echo "status $?"
 cp -r src dst; cat dst/a dst/sub/b
 cp -R src dst; cat dst/src/a
 cp -n f2 f3; echo "status $?"
+cp f2 f2; echo "status $? $(cat f2)"
+cp -f f2 ./f2; echo "status $? $(cat f2)"
 mv f4 f5; test -f f5 && ! test -f f4 && echo moved
 mv f5 d1; cat d1/f5
 mv -v d1/f5 f6
@@ -49,6 +51,7 @@ stat missing; echo "status $?"
 stat; echo "status $?"
 touch -r stamped copied; stat -c '%Y' copied
 touch -d @86400 epoch; stat -c '%Y' epoch
+touch -a epoch; stat -c '%Y' epoch
 echo hello > sized
 du -b sized
 du -b src
@@ -112,3 +115,21 @@ file f2
 file src
 file -b f2
 file missing; echo "status $?"
+echo "--- links"
+mkdir outside victim; echo keep > outside/keep; ln -s ../outside victim/link
+chmod -R 700 victim; stat -c '%a' outside/keep
+du -ab victim | cut -f2 | sort
+find victim
+grep -r keep victim; echo "status $?"
+grep -R keep victim
+rm -r victim; ls outside; test -e victim || echo "victim removed"
+mkdir loop; ln -s .. loop/up; cp -r loop loopcopy; readlink loopcopy/up
+mkdir nest; cp -r nest nest/inner; echo "status $?"; ls nest
+cp -r nest nest/; echo "status $?"; ls nest
+echo same > same; ln -f same same; echo "status $? $(cat same)"
+ln -sf same same; echo "status $? $(cat same)"
+ln -s same samelink; ln -sf same samelink; readlink samelink
+mkdir linkdir; ln -s linkdir dirlink; ln -sfn same dirlink; readlink dirlink; ls linkdir
+mkdir -p tree/a/b; touch tree/a/b/f tree/g; find tree -delete; echo "status $?"; test -e tree || echo "tree deleted"
+mkdir -p deep/x; find deep -depth
+mkdir private; chmod 700 private; cp -a private archived; cp -rp private kept; stat -c '%a' archived kept

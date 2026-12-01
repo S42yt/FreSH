@@ -44,8 +44,8 @@ scoop install fresh
 ```
 
 Scoop checks the hash before installing and shows no SmartScreen prompt, so it
-is the least friction if you already have it. A winget package is prepared but
-not yet in Microsoft's index, see [manifests](../manifests/README.md).
+is the least friction if you already have it. `winget install S42yt.FreSH`
+checks the hash as well, see [installing](installing.md#winget).
 
 ## Signing
 
