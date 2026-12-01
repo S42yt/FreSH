@@ -5,6 +5,7 @@
  */
 
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -206,13 +207,16 @@ static int add_to_path(const InstallOptions *options) {
 static int remove_from_path(void) {
     int changed = 0;
     for (size_t i = 0; i < sizeof(rc_candidates) / sizeof(rc_candidates[0]); i++) {
-        char rc[PATH_MAX_LEN];
-        snprintf(rc, sizeof(rc), "%s/%s", home_dir(), rc_candidates[i]);
-        if (!path_line_present(rc)) continue;
+        char link[PATH_MAX_LEN];
+        snprintf(link, sizeof(link), "%s/%s", home_dir(), rc_candidates[i]);
+        if (!path_line_present(link)) continue;
+        char rc[PATH_MAX];
+        struct stat info;
+        if (!realpath(link, rc) || stat(rc, &info) != 0) continue;
 
         FILE *in = fopen(rc, "r");
         if (!in) continue;
-        char staged[PATH_MAX_LEN + 8];
+        char staged[PATH_MAX + 8];
         snprintf(staged, sizeof(staged), "%s.fresh", rc);
         FILE *out = fopen(staged, "w");
         if (!out) {
@@ -224,8 +228,10 @@ static int remove_from_path(void) {
             if (!strstr(line, PATH_MARKER)) fputs(line, out);
         }
         fclose(in);
-        fclose(out);
-        if (rename(staged, rc) == 0) changed++;
+        int written = !ferror(out);
+        if (fclose(out) != 0) written = 0;
+        if (written && chmod(staged, info.st_mode & 07777) == 0 && rename(staged, rc) == 0) changed++;
+        else unlink(staged);
     }
     return changed;
 }
