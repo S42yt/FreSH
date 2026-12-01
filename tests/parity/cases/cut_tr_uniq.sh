@@ -43,3 +43,4 @@ printf 'x a\ny a\nz b\n' | uniq -f1
 printf '1a\n2a\n3b\n' | uniq -s1
 printf 'abc\nabd\nxyz\n' | uniq -w2
 uniq dup.txt out.txt; cat out.txt
+printf 'a:b\n' | cut -d '' -f1
