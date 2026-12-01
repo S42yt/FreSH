@@ -1435,14 +1435,11 @@ static int exec_simple(Node *node, IoSet io, int background, HANDLE *async_out) 
         return failed ? 1 : expand_substitution_status();
     }
 
-    StrList saved_names = {NULL, 0, 0};
-    StrList saved_values = {NULL, 0, 0};
+    void **remembered = first ? xmalloc(first * sizeof(void *)) : NULL;
     for (size_t i = 0; i < first; i++) {
         char *eq = strchr(words.items[i], '=');
         *eq = '\0';
-        const char *previous = var_get(words.items[i]);
-        sl_push_copy(&saved_names, words.items[i]);
-        sl_push_copy(&saved_values, previous ? previous : "\x01");
+        remembered[i] = var_remember(words.items[i]);
         var_set_exported(words.items[i], eq + 1);
         *eq = '=';
     }
@@ -1526,17 +1523,13 @@ static int exec_simple(Node *node, IoSet io, int background, HANDLE *async_out) 
         keep_redirections = 0;
     }
 
-    for (size_t i = 0; i < saved_names.len; i++) {
-        if (strcmp(saved_values.items[i], "\x01") == 0) var_unset(saved_names.items[i]);
-        else var_set_exported(saved_names.items[i], saved_values.items[i]);
-    }
+    for (size_t i = first; i > 0; i--) var_recall(remembered[i - 1]);
+    free(remembered);
 
     if (argc > 0) var_set("_", argv[argc - 1]);
 
     sl_release(&words);
     if (argv != argv_local) free(argv);
-    sl_free(&saved_names);
-    sl_free(&saved_values);
     sl_free(&words);
     finish_substitutions(pending, substitutions, async_out && *async_out);
     return status;

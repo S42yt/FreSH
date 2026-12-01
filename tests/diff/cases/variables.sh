@@ -197,3 +197,9 @@ let 2> /dev/null
 printf 'let empty %s\n' "$?"
 let '1/0' 2> /dev/null
 printf 'let divide %s\n' "$?"
+temporary=1
+temporary=2 true
+declare -p temporary
+temporary_list=(1 2)
+temporary_list=z true
+declare -p temporary_list

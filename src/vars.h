@@ -60,6 +60,8 @@ void scope_attach(void *handle);
 void *vars_snapshot(void);
 void vars_restore(void *handle);
 void var_make_local(const char *name);
+void *var_remember(const char *name);
+void var_recall(void *handle);
 
 void alias_set(const char *name, const char *value);
 const char *alias_get(const char *name);

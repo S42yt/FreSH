@@ -886,6 +886,25 @@ void var_make_local(const char *name) {
     add(name);
 }
 
+void *var_remember(const char *name) {
+    if (!find(name) && env_value(name)) var_export(name);
+    Saved *saved = xmalloc(sizeof(Saved));
+    saved->name = xstrdup(name);
+    take_entry(name, &saved->saved, &saved->existed);
+    return saved;
+}
+
+void var_recall(void *handle) {
+    Saved *saved = handle;
+    var_unset(saved->name);
+    if (saved->existed) {
+        put_entry(saved->name, &saved->saved);
+        if (saved->saved.exported) apply_export(saved->name, saved->saved.value);
+    }
+    free(saved->name);
+    free(saved);
+}
+
 static void alias_table_ready(void) {
     if (!alias_table.buckets) table_init(&alias_table, 32, 0, free);
 }
