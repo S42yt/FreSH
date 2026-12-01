@@ -1157,13 +1157,19 @@ static int builtin_source(int argc, char **argv) {
         return 1;
     }
 
-    StrList args;
-    sl_init(&args);
-    for (int i = first + 1; i < argc; i++) sl_push_copy(&args, argv[i]);
+    StrList saved = shell.params;
+    if (argc > first + 1) {
+        sl_init(&shell.params);
+        sl_push_copy(&shell.params, saved.len > 0 ? saved.items[0] : argv[0]);
+        for (int i = first + 1; i < argc; i++) sl_push_copy(&shell.params, argv[i]);
+    }
     shell.returnable++;
-    int status = exec_script_file(path, argc > first + 1 ? &args : NULL);
+    int status = exec_script_file(path, NULL);
     shell.returnable--;
-    sl_free(&args);
+    if (argc > first + 1) {
+        sl_free(&shell.params);
+        shell.params = saved;
+    }
     return status;
 }
 

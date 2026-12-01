@@ -91,3 +91,12 @@ show_zero() {
     [ "$0" = "$zero" ] && printf 'function keeps the script name\n'
 }
 show_zero
+
+printf 'printf "%%s %%s\\n" "$0" "$1" > sourced.out\nexit 7\n' > sourced.sh
+printf '. ./sourced.sh given\nprintf "not reached\\n"\n' > sources.sh
+chmod +x sources.sh
+./sources.sh
+printf 'sourced exit %s\n' "$?"
+read -r sourced_zero sourced_one < sourced.out
+case $sourced_zero in *sources.sh) printf 'sourced keeps $0, got %s\n' "$sourced_one" ;; esac
+rm -f sourced.sh sources.sh sourced.out
