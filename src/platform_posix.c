@@ -486,9 +486,9 @@ BOOL SetFileTime(HANDLE handle, const FILETIME *created, const FILETIME *accesse
 
     struct timespec times[2];
     times[0].tv_sec = accessed ? filetime_seconds(accessed) : 0;
-    times[0].tv_nsec = accessed ? 0 : UTIME_NOW;
+    times[0].tv_nsec = accessed ? 0 : UTIME_OMIT;
     times[1].tv_sec = written ? filetime_seconds(written) : 0;
-    times[1].tv_nsec = written ? 0 : UTIME_NOW;
+    times[1].tv_nsec = written ? 0 : UTIME_OMIT;
     return futimens(fd, times) == 0;
 }
 
