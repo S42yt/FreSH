@@ -1572,7 +1572,7 @@ static int stage_runs_in_process(Node *node) {
     if (coreutil_preferred(word)) return 1;
 
     char path[PATH_BUF];
-    if (resolve_command(word, path, sizeof(path))) return is_shell_script(path);
+    if (resolve_command(word, path, sizeof(path))) return 0;
     return coreutil_lookup(word) != NULL;
 }
 
