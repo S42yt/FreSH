@@ -1,12 +1,16 @@
 {
-    "version": "26.11.0",
+    "version": "26.12.0",
     "description": "A fast, zsh flavoured shell for Windows, written in C with no runtime dependencies.",
     "homepage": "https://github.com/S42yt/FreSH",
     "license": "GPL-3.0-only",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/S42yt/FreSH/releases/download/v26.11.0/FreSH-Setup.exe#/setup.exe",
-            "hash": "ba18d6a0a9c19a3ed58e4cf87f12370054612bf2769339ec71e133d020200ae2"
+            "url": "https://github.com/S42yt/FreSH/releases/download/v26.12.0/FreSH-Setup.exe#/setup.exe",
+            "hash": "f034d8e3d159776dbf1415f77c090eff84fd505ee6f7df456dd8fe069765d152"
+        },
+        "arm64": {
+            "url": "https://github.com/S42yt/FreSH/releases/download/v26.12.0/FreSH-Setup-arm64.exe#/setup.exe",
+            "hash": "6740b053a74bb4d2a493f55ea6bfd8cd37258185b1d7c255109402baf2aac7c1"
         }
     },
     "installer": {
@@ -26,11 +30,14 @@
     "autoupdate": {
         "architecture": {
             "64bit": {
-                "url": "https://github.com/S42yt/FreSH/releases/download/v26.11.0/FreSH-Setup.exe#/setup.exe"
+                "url": "https://github.com/S42yt/FreSH/releases/download/v$version/FreSH-Setup.exe#/setup.exe"
+            },
+            "arm64": {
+                "url": "https://github.com/S42yt/FreSH/releases/download/v$version/FreSH-Setup-arm64.exe#/setup.exe"
             }
         },
         "hash": {
-            "url": "https://github.com/S42yt/FreSH/releases/download/v26.11.0/SHA256SUMS.txt"
+            "url": "https://github.com/S42yt/FreSH/releases/download/v$version/SHA256SUMS.txt"
         }
     }
 }
