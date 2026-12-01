@@ -1399,6 +1399,18 @@ static void background_preamble(StrBuf *out) {
         sb_puts(out, "\n}\n");
     }
     sl_free(&names);
+
+    sb_puts(out, "set --");
+    for (size_t i = 1; i < shell.params.len; i++) {
+        sb_putc(out, ' ');
+        sb_put_quoted(out, shell.params.items[i]);
+    }
+    sb_putc(out, '\n');
+    if (shell.nounset) sb_puts(out, "set -u\n");
+    if (shell.noglob) sb_puts(out, "set -f\n");
+    if (shell.pipefail) sb_puts(out, "set -o pipefail\n");
+    if (shell.errexit) sb_puts(out, "set -e\n");
+    if (shell.xtrace) sb_puts(out, "set -x\n");
 }
 
 static int exec_background_child(Node *node) {
