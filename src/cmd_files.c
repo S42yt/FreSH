@@ -46,6 +46,10 @@ static int exists(const char *path) {
     return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
 }
 
+static int is_plain_dir(const char *path) {
+    return path_is_dir(path) && !path_is_link(path);
+}
+
 typedef int (*EntryVisitor)(const char *directory, const char *name, int is_dir, void *ctx);
 
 static int list_directory(const char *directory, StrList *names) {
@@ -122,7 +126,7 @@ static void rm_path(RmState *rm, const char *path, const char *shown) {
         }
         return;
     }
-    if (path_is_dir(path)) {
+    if (is_plain_dir(path)) {
         if (rm->recursive) {
             StrList names;
             sl_init(&names);
@@ -194,6 +198,16 @@ static int cmd_rm(int argc, char **argv) {
     return rm.status;
 }
 
+static void copy_mode(const char *source, const char *destination) {
+#ifndef _WIN32
+    struct stat st;
+    if (stat(source, &st) == 0) chmod(destination, st.st_mode & 07777);
+#else
+    (void)source;
+    (void)destination;
+#endif
+}
+
 static int copy_file(const char *source, const char *destination, int preserve) {
     if (!CopyFileA(source, destination, FALSE)) return 0;
     if (preserve) {
@@ -206,10 +220,7 @@ static int copy_file(const char *source, const char *destination, int preserve) 
                 CloseHandle(handle);
             }
         }
-#ifndef _WIN32
-        struct stat st;
-        if (stat(source, &st) == 0) chmod(destination, st.st_mode & 07777);
-#endif
+        copy_mode(source, destination);
     }
     return 1;
 }
@@ -231,15 +242,80 @@ static int newer_than(const char *a, const char *b) {
     return CompareFileTime(&ia.ftLastWriteTime, &ib.ftLastWriteTime) > 0;
 }
 
+static int resolve_path(const char *path, int must_exist, int logical, char *out, size_t size);
+
+static int copies_into_itself(const char *source, const char *destination) {
+    char from[PATH_BUF];
+    char to[PATH_BUF];
+    if (!resolve_path(source, 1, 0, from, sizeof(from)) || !resolve_path(destination, 0, 0, to, sizeof(to))) return 0;
+    size_t length = strlen(from);
+#ifdef _WIN32
+    int prefix = _strnicmp(from, to, length) == 0;
+#else
+    int prefix = strncmp(from, to, length) == 0;
+#endif
+    return prefix && (to[length] == '\0' || to[length] == '/');
+}
+
+#ifndef _WIN32
+static void cp_link(CpState *cp, const char *source, const char *destination) {
+    char target[PATH_BUF];
+    struct stat from;
+    struct stat to;
+    ssize_t length = readlink(source, target, sizeof(target) - 1);
+    if (length < 0 || lstat(source, &from) != 0) {
+        cmd_error("cp", "cannot read symbolic link '%s': %s", source, strerror(errno));
+        cp->status = 1;
+        return;
+    }
+    target[length] = '\0';
+    int present = lstat(destination, &to) == 0;
+    if (present && from.st_dev == to.st_dev && from.st_ino == to.st_ino) {
+        cmd_error("cp", "'%s' and '%s' are the same file", source, destination);
+        cp->status = 1;
+        return;
+    }
+    if (present && cp->no_clobber) return;
+    if (present && !S_ISDIR(to.st_mode)) unlink(destination);
+    if (symlink(target, destination) != 0) {
+        cmd_error("cp", "cannot create symbolic link '%s': %s", destination, strerror(errno));
+        cp->status = 1;
+        return;
+    }
+    if (cp->verbose) printf("'%s' -> '%s'\n", source, destination);
+}
+#endif
+
 static void cp_one(CpState *cp, const char *source, const char *destination) {
+#ifndef _WIN32
+    if (cp->recursive && path_is_link(source)) {
+        cp_link(cp, source, destination);
+        return;
+    }
+#endif
     if (path_is_dir(source)) {
         if (!cp->recursive) {
             cmd_error("cp", "-r not specified; omitting directory '%s'", source);
             cp->status = 1;
             return;
         }
+        if (path_is_link(source)) {
+            cmd_error("cp", "cannot copy symbolic link '%s': Operation not supported", source);
+            cp->status = 1;
+            return;
+        }
+        if (path_same_file(source, destination)) {
+            cmd_error("cp", "'%s' and '%s' are the same file", source, destination);
+            cp->status = 1;
+            return;
+        }
         if (!path_is_dir(destination) && _mkdir(destination) != 0) {
             cmd_error("cp", "cannot create directory '%s': %s", destination, strerror(errno));
+            cp->status = 1;
+            return;
+        }
+        if (copies_into_itself(source, destination)) {
+            cmd_error("cp", "cannot copy a directory, '%s', into itself, '%s'", source, destination);
             cp->status = 1;
             return;
         }
@@ -257,6 +333,7 @@ static void cp_one(CpState *cp, const char *source, const char *destination) {
             free(to);
         }
         sl_free(&names);
+        if (cp->preserve) copy_mode(source, destination);
         return;
     }
     if (!exists(source)) {
@@ -287,7 +364,9 @@ static void destination_for(const char *directory, const char *source, char *out
     snprintf(copy, sizeof(copy), "%s", source);
     strip_trailing_separators(copy);
     const char *leaf = path_last_sep(copy);
-    snprintf(out, size, "%s/%s", directory, leaf ? leaf + 1 : copy);
+    size_t length = strlen(directory);
+    const char *separator = length && (directory[length - 1] == '/' || directory[length - 1] == '\\') ? "" : "/";
+    snprintf(out, size, "%s%s%s", directory, separator, leaf ? leaf + 1 : copy);
 }
 
 static int cmd_cp(int argc, char **argv) {
@@ -513,7 +592,7 @@ static void chmod_path(ChmodState *ch, const char *path) {
         for (size_t i = 0; i < names.len; i++) {
             char *child = path_join(path, names.items[i]);
             path_to_slashes(child);
-            chmod_path(ch, child);
+            if (!path_is_link(child)) chmod_path(ch, child);
             free(child);
         }
         sl_free(&names);
@@ -711,6 +790,22 @@ static int cmd_touch(int argc, char **argv) {
     return status;
 }
 
+static int link_replaces_source(const char *source, const char *link, int symbolic) {
+#ifndef _WIN32
+    struct stat from;
+    struct stat to;
+    char a[PATH_BUF];
+    char b[PATH_BUF];
+    if (lstat(link, &to) != 0 || (symbolic ? stat(source, &from) : lstat(source, &from)) != 0) return 0;
+    if (from.st_dev != to.st_dev || from.st_ino != to.st_ino) return 0;
+    return from.st_nlink == 1 || (resolve_path(source, 0, 0, a, sizeof(a)) &&
+                                  resolve_path(link, 0, 0, b, sizeof(b)) && strcmp(a, b) == 0);
+#else
+    (void)symbolic;
+    return path_same_file(source, link);
+#endif
+}
+
 static int cmd_ln(int argc, char **argv) {
     static const OptSpec specs[] = {{'s', "symbolic", 0},  {'f', "force", 0},   {'n', "no-dereference", 0},
                                     {'v', "verbose", 0},   {'r', "relative", 0}, {'t', "target-directory", 1},
@@ -736,7 +831,8 @@ static int cmd_ln(int argc, char **argv) {
             sources--;
         }
     } else destination = target_dir;
-    int into_directory = path_is_dir(destination) && !args_has(&args, 'T');
+    int into_directory = path_is_dir(destination) && !args_has(&args, 'T') &&
+                         !(args_has(&args, 'n') && path_is_link(destination));
     if (sources > 1 && !into_directory) {
         cmd_error("ln", "target '%s' is not a directory", destination);
         args_free(&args);
@@ -747,9 +843,15 @@ static int cmd_ln(int argc, char **argv) {
         char link[PATH_BUF];
         if (into_directory) destination_for(destination, args.operands[i], link, sizeof(link));
         else snprintf(link, sizeof(link), "%s", destination);
-        if (exists(link)) {
-            if (args_has(&args, 'f')) DeleteFileA(link);
-            else {
+        if (exists(link) || path_is_link(link)) {
+            if (args_has(&args, 'f') && link_replaces_source(args.operands[i], link, args_has(&args, 's'))) {
+                cmd_error("ln", "'%s' and '%s' are the same file", args.operands[i], link);
+                status = 1;
+                continue;
+            }
+            if (args_has(&args, 'f')) {
+                if (!is_plain_dir(link)) delete_entry(link, 0);
+            } else {
                 cmd_error("ln", "failed to create %s link '%s': File exists", args_has(&args, 's') ? "symbolic" : "hard", link);
                 status = 1;
                 continue;
@@ -1056,14 +1158,15 @@ static unsigned long long du_size_of(const char *path, int apparent) {
 
 static unsigned long long du_walk(DuState *du, const char *path, int depth) {
     unsigned long long total = du_size_of(path, du->apparent);
-    if (path_is_dir(path)) {
+    int directory = is_plain_dir(path);
+    if (directory) {
         StrList names;
         sl_init(&names);
         list_directory(path, &names);
         for (size_t i = 0; i < names.len; i++) {
             char child[PATH_BUF];
             snprintf(child, sizeof(child), "%s/%s", path, names.items[i]);
-            if (path_is_dir(child)) total += du_walk(du, child, depth + 1);
+            if (is_plain_dir(child)) total += du_walk(du, child, depth + 1);
             else {
                 unsigned long long size = du_size_of(child, du->apparent);
                 total += size;
@@ -1073,7 +1176,7 @@ static unsigned long long du_walk(DuState *du, const char *path, int depth) {
         sl_free(&names);
     }
     int show = !du->summarize && (du->max_depth < 0 || depth <= du->max_depth);
-    if (depth == 0 || (show && path_is_dir(path))) du_print(du, total, path);
+    if (depth == 0 || (show && directory)) du_print(du, total, path);
     return total;
 }
 
@@ -1336,6 +1439,7 @@ typedef struct {
     int status;
     int quit;
     int print0;
+    int depth_first;
 } FindProgram;
 
 static int find_node(FindProgram *program, FindOp op) {
@@ -1398,8 +1502,11 @@ static int find_parse_primary(FindProgram *program, char **argv, int *index, int
         else if (strcmp(word, "-readable") == 0) op = F_READABLE;
         else if (strcmp(word, "-writable") == 0) op = F_WRITABLE;
         else if (strcmp(word, "-executable") == 0) op = F_EXECUTABLE;
-        else if (strcmp(word, "-depth") == 0 || strcmp(word, "-mount") == 0 || strcmp(word, "-xdev") == 0 ||
-                 strcmp(word, "-noleaf") == 0 || strcmp(word, "-follow") == 0 || strcmp(word, "-nowarn") == 0)
+        else if (strcmp(word, "-depth") == 0) {
+            op = F_TRUE;
+            program->depth_first = 1;
+        } else if (strcmp(word, "-mount") == 0 || strcmp(word, "-xdev") == 0 ||
+                   strcmp(word, "-noleaf") == 0 || strcmp(word, "-follow") == 0 || strcmp(word, "-nowarn") == 0)
             op = F_TRUE;
         else {
             cmd_error("find", "unknown predicate `%s'", word);
@@ -1412,6 +1519,7 @@ static int find_parse_primary(FindProgram *program, char **argv, int *index, int
     FindNode *n = &program->nodes[node];
     if (op == F_PRINT || op == F_PRINT0 || op == F_DELETE || op == F_EXEC || op == F_QUIT) program->has_action = 1;
     if (op == F_PRINT0) program->print0 = 1;
+    if (op == F_DELETE) program->depth_first = 1;
     if (!needs_value) return node;
     if (op == F_EXEC) {
         while (*index < argc) {
@@ -1637,28 +1745,31 @@ static int find_eval(FindProgram *program, int index, FindEntry *entry) {
     }
 }
 
+static void find_visit(FindProgram *program, FindEntry *entry, int depth) {
+    if (program->quit || depth < program->min_depth) return;
+    if (find_eval(program, program->root, entry) && !program->has_action) printf("%s\n", entry->path);
+}
+
 static void find_walk(FindProgram *program, const char *path, const char *name, WIN32_FIND_DATAA *data, int depth) {
     if (program->quit) return;
-    FindEntry entry = {path, name, data, (data->dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0, 0};
-    if (depth >= program->min_depth) {
-        int matched = find_eval(program, program->root, &entry);
-        if (matched && !program->has_action) printf("%s\n", path);
+    FindEntry entry = {path, name, data, (data->dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !path_is_link(path), 0};
+    if (!program->depth_first) find_visit(program, &entry, depth);
+    if (entry.is_dir && !entry.prune && (program->max_depth < 0 || depth < program->max_depth)) {
+        StrList names;
+        sl_init(&names);
+        list_directory(path, &names);
+        for (size_t i = 0; i < names.len && !program->quit; i++) {
+            char child[PATH_BUF];
+            snprintf(child, sizeof(child), "%s/%s", path, names.items[i]);
+            WIN32_FIND_DATAA child_data;
+            HANDLE find = FindFirstFileA(child, &child_data);
+            if (find == INVALID_HANDLE_VALUE) continue;
+            FindClose(find);
+            find_walk(program, child, names.items[i], &child_data, depth + 1);
+        }
+        sl_free(&names);
     }
-    if (!entry.is_dir || entry.prune || program->quit) return;
-    if (program->max_depth >= 0 && depth >= program->max_depth) return;
-    StrList names;
-    sl_init(&names);
-    list_directory(path, &names);
-    for (size_t i = 0; i < names.len && !program->quit; i++) {
-        char child[PATH_BUF];
-        snprintf(child, sizeof(child), "%s/%s", path, names.items[i]);
-        WIN32_FIND_DATAA child_data;
-        HANDLE find = FindFirstFileA(child, &child_data);
-        if (find == INVALID_HANDLE_VALUE) continue;
-        FindClose(find);
-        find_walk(program, child, names.items[i], &child_data, depth + 1);
-    }
-    sl_free(&names);
+    if (program->depth_first) find_visit(program, &entry, depth);
 }
 
 static int cmd_find(int argc, char **argv) {
