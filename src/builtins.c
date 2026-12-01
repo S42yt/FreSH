@@ -2042,7 +2042,7 @@ static int builtin_read(int argc, char **argv) {
     }
     fflush(stdout);
     if (silent) term_echo((int)fd, 0);
-    DWORD deadline = GetTickCount() + (DWORD)(timeout * 1000);
+    DWORD deadline = timeout > 0 ? GetTickCount() + (DWORD)(timeout * 1000) : 0;
 
     StrBuf line;
     StrBuf escaped;
