@@ -1414,6 +1414,8 @@ static void background_preamble(StrBuf *out) {
 }
 
 static int exec_background_child(Node *node) {
+    fflush(stdout);
+    fflush(stderr);
     StrBuf source;
     sb_init(&source);
     background_preamble(&source);
