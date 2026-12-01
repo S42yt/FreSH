@@ -1371,6 +1371,7 @@ typedef struct {
     int found_any;
     int error;
     int printed_groups;
+    int dereference;
 } GrepState;
 
 static int fixed_find(const char *text, const char *needle, int icase, size_t *where) {
@@ -1550,6 +1551,10 @@ static void grep_tree(GrepState *grep, const char *directory, const char *shown_
         char shown[PATH_BUF];
         if (shown_base && *shown_base) snprintf(shown, sizeof(shown), "%s/%s", shown_base, names.items[i]);
         else snprintf(shown, sizeof(shown), "%s", names.items[i]);
+        if (path_is_link(child) && !grep->dereference) {
+            free(child);
+            continue;
+        }
         if (path_is_dir(child)) grep_tree(grep, child, shown);
         else grep_file(grep, child, shown);
         free(child);
@@ -1595,6 +1600,7 @@ static int cmd_grep(int argc, char **argv) {
     grep.suppress_errors = args_has(&args, 's');
     grep.byte_offset = args_has(&args, 'b');
     grep.null_after_name = args_has(&args, 'Z');
+    grep.dereference = args_has(&args, 'R');
     grep.max_count = args_has(&args, 'm') ? atol(args_value(&args, 'm')) : 0;
     if (args_has(&args, 'm') && grep.max_count == 0) {
         sl_free(&grep.patterns);

@@ -115,3 +115,21 @@ file f2
 file src
 file -b f2
 file missing; echo "status $?"
+echo "--- links"
+mkdir outside victim; echo keep > outside/keep; ln -s ../outside victim/link
+chmod -R 700 victim; stat -c '%a' outside/keep
+du -ab victim | cut -f2 | sort
+find victim
+grep -r keep victim; echo "status $?"
+grep -R keep victim
+rm -r victim; ls outside; test -e victim || echo "victim removed"
+mkdir loop; ln -s .. loop/up; cp -r loop loopcopy; readlink loopcopy/up
+mkdir nest; cp -r nest nest/inner; echo "status $?"; ls nest
+cp -r nest nest/; echo "status $?"; ls nest
+echo same > same; ln -f same same; echo "status $? $(cat same)"
+ln -sf same same; echo "status $? $(cat same)"
+ln -s same samelink; ln -sf same samelink; readlink samelink
+mkdir linkdir; ln -s linkdir dirlink; ln -sfn same dirlink; readlink dirlink; ls linkdir
+mkdir -p tree/a/b; touch tree/a/b/f tree/g; find tree -delete; echo "status $?"; test -e tree || echo "tree deleted"
+mkdir -p deep/x; find deep -depth
+mkdir private; chmod 700 private; cp -a private archived; cp -rp private kept; stat -c '%a' archived kept
