@@ -264,6 +264,11 @@ static void cp_one(CpState *cp, const char *source, const char *destination) {
         cp->status = 1;
         return;
     }
+    if (path_same_file(source, destination)) {
+        cmd_error("cp", "'%s' and '%s' are the same file", source, destination);
+        cp->status = 1;
+        return;
+    }
     if (exists(destination)) {
         if (cp->no_clobber) return;
         if (cp->update && !newer_than(source, destination)) return;

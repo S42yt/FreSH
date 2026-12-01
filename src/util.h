@@ -88,6 +88,7 @@ char *path_last_sep(const char *p);
 int path_is_dir(const char *p);
 int path_is_file(const char *p);
 int path_is_link(const char *p);
+int path_same_file(const char *left, const char *right);
 int path_is_absolute(const char *p);
 const char *path_ext(const char *p);
 char *path_join(const char *dir, const char *name);
