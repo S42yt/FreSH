@@ -53,7 +53,7 @@ submit() {
         name=$(basename "$file")
         gh api "repos/$owner/winget-pkgs/contents/$target/$version/$name" --method PUT \
             -f message="New version: $package version $version" \
-            -f content="$(base64 -w0 < "$file")" \
+            -f content="$(base64 < "$file" | tr -d '\n')" \
             -f branch="$branch" > /dev/null
         echo "  added $target/$version/$name"
     done

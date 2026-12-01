@@ -505,19 +505,6 @@ jobs:
                                   "$(hash FreSH-Setup-arm64.exe)" "$(hash FreSH-arm64.exe)"
           git diff --stat
 
-      - name: Submit the winget packages
-        if: startsWith(github.ref, 'refs/tags/v') && env.PRERELEASE == 'false'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "WINGET_TOKEN is not set, so the winget pull requests are not opened"
-            echo "see manifests/README.md for opening them by hand"
-            exit 0
-          fi
-          bash tools/winget-submit.sh "$VERSION"
-
       - name: Open the manifests pull request
         if: startsWith(github.ref, 'refs/tags/v') && env.PRERELEASE == 'false'
         shell: bash
@@ -534,3 +521,16 @@ jobs:
           gh pr create --base master --head "$branch" \
             --title "chore: scoop and the winget manifests carry $VERSION" \
             --body "Stamped by the v$VERSION release. Scoop sees $VERSION once this is on master."
+
+      - name: Submit the winget packages
+        if: startsWith(github.ref, 'refs/tags/v') && env.PRERELEASE == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "WINGET_TOKEN is not set, so the winget pull requests are not opened"
+            echo "see manifests/README.md for opening them by hand"
+            exit 0
+          fi
+          bash tools/winget-submit.sh "$VERSION"
