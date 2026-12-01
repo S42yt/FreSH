@@ -194,6 +194,7 @@ static int split_subscript(const char *body, char *name, size_t name_size, char 
     if (name_length == 0 || name_length >= name_size) return 0;
     memcpy(name, body, name_length);
     name[name_length] = '\0';
+    if (!var_valid_name(name, 0)) return 0;
 
     size_t index_length = length - name_length - 2;
     if (index_length >= index_size) return 0;
@@ -416,10 +417,12 @@ static char *replace_pattern(const char *text, const char *pattern, const char *
     return sb_take(&out);
 }
 
-static char *change_case(const char *text, int upper, int all) {
+static char *change_case(const char *text, int upper, int all, const char *pattern) {
     char *copy = xstrdup(text);
     for (char *p = copy; *p; p++) {
-        *p = upper ? (char)toupper((unsigned char)*p) : (char)tolower((unsigned char)*p);
+        char letter[2] = {*p, '\0'};
+        if (!*pattern || pattern_match(pattern, letter))
+            *p = upper ? (char)toupper((unsigned char)*p) : (char)tolower((unsigned char)*p);
         if (!all) break;
     }
     return copy;
@@ -562,8 +565,8 @@ static char *brace_expand(const char *body) {
             const char *value = bound_value(name, name_value(name));
             const char *text = value ? value : "";
 
-            if (rest[0] == 'U') return change_case(text, 1, 1);
-            if (rest[0] == 'L') return change_case(text, 0, 1);
+            if (rest[0] == 'U') return change_case(text, 1, 1, "");
+            if (rest[0] == 'L') return change_case(text, 0, 1, "");
             if (rest[0] == 'Q') {
                 StrBuf sb;
                 sb_init(&sb);
@@ -627,7 +630,9 @@ static char *brace_expand(const char *body) {
 
             if (operator == '^' || operator == ',') {
                 int all = *rest == operator;
-                char *result = change_case(text, operator == '^', all);
+                char *pattern = expand_pattern(rest + all);
+                char *result = change_case(text, operator == '^', all, pattern);
+                free(pattern);
                 free(text);
                 return result;
             }

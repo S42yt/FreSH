@@ -70,6 +70,11 @@ upper_positional() {
 }
 upper_positional lower UPPER
 
+phrase='hello world'
+printf '%s\n' "${phrase^^o}" "${phrase^h}" "${phrase^e}" "${phrase^^[lw]}"
+shout=HELLO
+printf '%s\n' "${shout,,L}" "${shout,H}" "${shout,E}"
+
 set --
 printf '[%s]\n' "${@:-none}" "${*:-none}"
 printf '[%s]\n' "${@:+alt}"
