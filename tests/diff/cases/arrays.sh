@@ -69,3 +69,19 @@ tab=$(printf '\t')
 items=("list${tab}desc" two)
 printf '[%s]\n' "${items[0]%%"$tab"*}" "${items[1]#t}" "${items[0]:0:3}" "${items[1]/w/W}" "${items[1]^^}"
 printf '[%s]\n' "${items[1]:-x}" "${items[5]:-fallback}" "${items[7]-unset}" "${items[1]:+set}" "${items[i-1]%o}"
+
+sparse=(1 2 3)
+unset 'sparse[1]'
+sparse+=(4)
+printf '%s | %s\n' "${!sparse[*]}" "${sparse[*]}"
+gaps[5]=x
+gaps[2]=y
+printf '%s [%s] [%s]\n' "${gaps[*]}" "${gaps[-1]}" "${!gaps[*]}"
+gaps[-1]=z
+printf '%s\n' "${gaps[*]}"
+short=(1 2)
+{ short[-5]=x; } 2> /dev/null
+printf 'bad subscript %s %s\n' "$?" "${short[*]}"
+declare -u loud=(a)
+loud+=(b)
+declare -p loud

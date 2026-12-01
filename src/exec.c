@@ -1014,6 +1014,7 @@ static int assign_from_word(char *word) {
         char *close = memchr(open, ']', (size_t)(name_end - open));
         char *index = xstrndup(open + 1, close ? (size_t)(close - open - 1) : 0);
         char *resolved = expand_single(index);
+        int failed;
 
         if (append) {
             const char *previous = var_get_element(name, resolved);
@@ -1021,15 +1022,15 @@ static int assign_from_word(char *word) {
             sb_init(&sb);
             sb_puts(&sb, previous ? previous : "");
             sb_puts(&sb, value);
-            var_set_element(name, resolved, sb.data);
+            failed = var_set_element(name, resolved, sb.data);
             sb_free(&sb);
         } else {
-            var_set_element(name, resolved, value);
+            failed = var_set_element(name, resolved, value);
         }
         free(resolved);
         free(index);
         free(name);
-        return 0;
+        return failed;
     }
 
     char *name = xstrndup(word, (size_t)(name_end - word));
@@ -1415,6 +1416,10 @@ static int exec_simple(Node *node, IoSet io, int background, HANDLE *async_out) 
     if (node->line > 0) shell.line = node->line;
     expand_forget_substitution_status();
     expand_words(&node->words, &words);
+    if (!shell.running) {
+        sl_free(&words);
+        return shell.last_status;
+    }
 
     Substitution pending[8];
     int substitutions = substitute_processes(&words, pending, 8);

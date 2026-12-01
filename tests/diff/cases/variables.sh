@@ -197,3 +197,25 @@ let 2> /dev/null
 printf 'let empty %s\n' "$?"
 let '1/0' 2> /dev/null
 printf 'let divide %s\n' "$?"
+
+cat > nounset.sh << 'END'
+set -u
+empty=()
+printf '[%s]\n' "${1-none}" "$#" "$*" "${gone:-d}" "${gone-e}" "${gone:+f}" "${#empty[@]}" "${empty[@]}"
+( printf 'plain %s\n' "$gone" )
+printf 'plain status %s\n' "$?"
+( printf 'braced %s\n' "${gone}" )
+printf 'braced status %s\n' "$?"
+( printf 'positional %s\n' "$1" )
+printf 'positional status %s\n' "$?"
+( printf 'element %s\n' "${empty[3]}" )
+printf 'element status %s\n' "$?"
+( printf 'operator %s\n' "${gone^^}" )
+printf 'operator status %s\n' "$?"
+printf 'last %s\n' "$gone"
+printf 'not reached\n'
+END
+chmod +x nounset.sh
+./nounset.sh 2> /dev/null
+printf 'nounset status %s\n' "$?"
+rm -f nounset.sh

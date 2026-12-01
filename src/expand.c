@@ -20,6 +20,7 @@
 typedef struct {
     StrBuf field;
     int has_content;
+    int vanished;
     int quoted;
     int meta;
     int bracket;
@@ -36,6 +37,15 @@ static const char *param_get(int index) {
 
 static const char *name_value(const char *name) {
     return isdigit((unsigned char)name[0]) ? param_get(atoi(name)) : var_get(name);
+}
+
+static const char *bound_value(const char *name, const char *value) {
+    if (!value && shell.nounset) {
+        shell_error("%s: unbound variable", name);
+        shell.last_status = 1;
+        if (!shell.interactive) shell.running = 0;
+    }
+    return value;
 }
 
 static void field_flush(Expander *ex) {
@@ -166,7 +176,8 @@ static char *special_value(char c) {
         break;
     default:
         if (isdigit((unsigned char)c)) {
-            const char *value = param_get(c - '0');
+            char digit[2] = {c, '\0'};
+            const char *value = bound_value(digit, param_get(c - '0'));
             sb_puts(&sb, value ? value : "");
         }
         break;
@@ -184,6 +195,7 @@ static int split_subscript(const char *body, char *name, size_t name_size, char 
     if (name_length == 0 || name_length >= name_size) return 0;
     memcpy(name, body, name_length);
     name[name_length] = '\0';
+    if (!var_valid_name(name, 0)) return 0;
 
     size_t index_length = length - name_length - 2;
     if (index_length >= index_size) return 0;
@@ -226,6 +238,28 @@ static void slice_elements(StrList *all, const char *spec_text, StrList *out) {
         if (i >= 0) sl_push_copy(out, all->items[i]);
 }
 
+static int null_test(const char *spec) {
+    return spec[0] == ':' && spec[1] && strchr("-=+?", spec[1]);
+}
+
+static void null_substitute(const StrList *all, size_t first, const char *label, const char *spec,
+                            StrList *out) {
+    int empty = all->len <= first || (all->len == first + 1 && !*all->items[first]);
+    if (spec[1] == '+') {
+        sl_push(out, empty ? xstrdup("") : expand_single(spec + 2));
+    } else if (!empty) {
+        for (size_t i = first; i < all->len; i++) sl_push_copy(out, all->items[i]);
+    } else if (spec[1] == '?') {
+        char *message = expand_single(spec + 2);
+        shell_error("%s: %s", label, *message ? message : "parameter null or not set");
+        free(message);
+        shell.last_status = 1;
+        if (!shell.interactive) shell.running = 0;
+    } else {
+        sl_push(out, expand_single(spec + 2));
+    }
+}
+
 static int expand_array_body(const char *body, StrList *out) {
     const char *source = body;
     int keys_wanted = 0;
@@ -237,7 +271,10 @@ static int expand_array_body(const char *body, StrList *out) {
         sl_init(&all);
         for (size_t i = 0; i < shell.params.len; i++) sl_push_copy(&all, shell.params.items[i]);
 
-        if (source[1] == ':') {
+        if (null_test(source + 1)) {
+            char label[2] = {*source, '\0'};
+            null_substitute(&all, 1, label, source + 1, out);
+        } else if (source[1] == ':') {
             slice_elements(&all, source + 2, out);
         } else {
             for (size_t i = 1; i < all.len; i++)
@@ -272,6 +309,8 @@ static int expand_array_body(const char *body, StrList *out) {
     const char *after = close + 1;
     if (!*after) {
         for (size_t i = 0; i < all.len; i++) sl_push_copy(out, all.items[i]);
+    } else if (null_test(after)) {
+        null_substitute(&all, 0, name, after, out);
     } else if (*after == ':') {
         slice_elements(&all, after + 1, out);
     } else {
@@ -379,10 +418,12 @@ static char *replace_pattern(const char *text, const char *pattern, const char *
     return sb_take(&out);
 }
 
-static char *change_case(const char *text, int upper, int all) {
+static char *change_case(const char *text, int upper, int all, const char *pattern) {
     char *copy = xstrdup(text);
     for (char *p = copy; *p; p++) {
-        *p = upper ? (char)toupper((unsigned char)*p) : (char)tolower((unsigned char)*p);
+        char letter[2] = {*p, '\0'};
+        if (!*pattern || pattern_match(pattern, letter))
+            *p = upper ? (char)toupper((unsigned char)*p) : (char)tolower((unsigned char)*p);
         if (!all) break;
     }
     return copy;
@@ -463,7 +504,7 @@ static char *brace_expand(const char *body) {
             return sb_take(&sb);
         }
         char *resolved = expand_single(index);
-        const char *value = var_get_element(name, resolved);
+        const char *value = bound_value(body, var_get_element(name, resolved));
         free(resolved);
         return xstrdup(value ? value : "");
     }
@@ -522,11 +563,11 @@ static char *brace_expand(const char *body) {
         if (operator == '@' && rest[0] && !rest[1]) {
             memcpy(name, body, name_length);
             name[name_length] = '\0';
-            const char *value = name_value(name);
+            const char *value = bound_value(name, name_value(name));
             const char *text = value ? value : "";
 
-            if (rest[0] == 'U') return change_case(text, 1, 1);
-            if (rest[0] == 'L') return change_case(text, 0, 1);
+            if (rest[0] == 'U') return change_case(text, 1, 1, "");
+            if (rest[0] == 'L') return change_case(text, 0, 1, "");
             if (rest[0] == 'Q') {
                 StrBuf sb;
                 sb_init(&sb);
@@ -542,6 +583,7 @@ static char *brace_expand(const char *body) {
             memcpy(name, body, name_length);
             name[name_length] = '\0';
             const char *value = name_value(name);
+            if (operator != ':' || !strchr("-+=?", *rest)) bound_value(name, value);
             char *text = xstrdup(value ? value : "");
 
             if (operator == '#' || operator == '%') {
@@ -589,7 +631,9 @@ static char *brace_expand(const char *body) {
 
             if (operator == '^' || operator == ',') {
                 int all = *rest == operator;
-                char *result = change_case(text, operator == '^', all);
+                char *pattern = expand_pattern(rest + all);
+                char *result = change_case(text, operator == '^', all, pattern);
+                free(pattern);
                 free(text);
                 return result;
             }
@@ -632,12 +676,12 @@ static char *brace_expand(const char *body) {
     const char *colon = strpbrk(body, ":-+=?");
     if (!colon) {
         if (isdigit((unsigned char)body[0])) {
-            const char *value = name_value(body);
+            const char *value = bound_value(body, name_value(body));
             return xstrdup(value ? value : "");
         }
         if (!body[1] && !isalpha((unsigned char)body[0]) && body[0] != '_')
             return special_value(body[0]);
-        const char *value = var_get(body);
+        const char *value = bound_value(body, var_get(body));
         return xstrdup(value ? value : "");
     }
 
@@ -852,7 +896,7 @@ static void expand_dollar(Expander *ex, const char **p, int in_quotes) {
                     field_add_split(ex, elements.items[i]);
                 }
             }
-            if (elements.len == 0 && in_quotes) ex->has_content = 0;
+            if (elements.len == 0 && in_quotes && !joined) ex->vanished = 1;
             sl_free(&elements);
             sb_free(&inner);
             return;
@@ -877,16 +921,12 @@ static void expand_dollar(Expander *ex, const char **p, int in_quotes) {
                 field_add_split(ex, shell.params.items[i]);
             }
         }
-        if (shell.params.len <= 1 && in_quotes) ex->has_content = 1;
+        if (shell.params.len <= 1 && in_quotes) ex->vanished = 1;
         return;
     }
     if (isalpha((unsigned char)c) || c == '_') {
         char *name = read_name(p);
-        const char *value = var_get(name);
-        if (shell.nounset && !var_exists(name)) {
-            shell_error("%s: unbound variable", name);
-            shell.running = 0;
-        }
+        const char *value = bound_value(name, var_get(name));
         free(name);
         if (in_quotes) field_add_quoted(ex, value ? value : "", value ? strlen(value) : 0);
         else field_add_split(ex, value);
@@ -971,6 +1011,9 @@ static void expand_into(const char *word, Expander *ex) {
         }
         if (c == '"') {
             p++;
+            int had_content = ex->has_content;
+            size_t start = ex->field.len;
+            ex->vanished = 0;
             ex->quoted = 1;
             ex->has_content = 1;
             while (*p && *p != '"') {
@@ -997,6 +1040,7 @@ static void expand_into(const char *word, Expander *ex) {
                 field_add_quoted(ex, p, 1);
                 p++;
             }
+            if (ex->vanished && ex->field.len == start) ex->has_content = had_content;
             if (*p) p++;
             continue;
         }
