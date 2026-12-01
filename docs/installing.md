@@ -189,6 +189,10 @@ fresh update --pre       # take prereleases too
 fresh update --selector  # browse every release, arrows move, enter installs
 ```
 
+The download is checked against the release's `SHA256SUMS.txt` before it
+replaces anything, and a file that does not match is thrown away. Releases
+older than 26.10.0 have no checksum file and install unchecked.
+
 On a machine that reaches the internet through a proxy, set `FRESH_PROXY`
 to its address, `http://user:password@host:port` when it asks for a login,
 and the update goes through it. When it is not set, an `HTTPS_PROXY` already
