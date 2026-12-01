@@ -236,6 +236,28 @@ static void slice_elements(StrList *all, const char *spec_text, StrList *out) {
         if (i >= 0) sl_push_copy(out, all->items[i]);
 }
 
+static int null_test(const char *spec) {
+    return spec[0] == ':' && spec[1] && strchr("-=+?", spec[1]);
+}
+
+static void null_substitute(const StrList *all, size_t first, const char *label, const char *spec,
+                            StrList *out) {
+    int empty = all->len <= first || (all->len == first + 1 && !*all->items[first]);
+    if (spec[1] == '+') {
+        sl_push(out, empty ? xstrdup("") : expand_single(spec + 2));
+    } else if (!empty) {
+        for (size_t i = first; i < all->len; i++) sl_push_copy(out, all->items[i]);
+    } else if (spec[1] == '?') {
+        char *message = expand_single(spec + 2);
+        shell_error("%s: %s", label, *message ? message : "parameter null or not set");
+        free(message);
+        shell.last_status = 1;
+        if (!shell.interactive) shell.running = 0;
+    } else {
+        sl_push(out, expand_single(spec + 2));
+    }
+}
+
 static int expand_array_body(const char *body, StrList *out) {
     const char *source = body;
     int keys_wanted = 0;
@@ -247,7 +269,10 @@ static int expand_array_body(const char *body, StrList *out) {
         sl_init(&all);
         for (size_t i = 0; i < shell.params.len; i++) sl_push_copy(&all, shell.params.items[i]);
 
-        if (source[1] == ':') {
+        if (null_test(source + 1)) {
+            char label[2] = {*source, '\0'};
+            null_substitute(&all, 1, label, source + 1, out);
+        } else if (source[1] == ':') {
             slice_elements(&all, source + 2, out);
         } else {
             for (size_t i = 1; i < all.len; i++)
@@ -282,6 +307,8 @@ static int expand_array_body(const char *body, StrList *out) {
     const char *after = close + 1;
     if (!*after) {
         for (size_t i = 0; i < all.len; i++) sl_push_copy(out, all.items[i]);
+    } else if (null_test(after)) {
+        null_substitute(&all, 0, name, after, out);
     } else if (*after == ':') {
         slice_elements(&all, after + 1, out);
     } else {
