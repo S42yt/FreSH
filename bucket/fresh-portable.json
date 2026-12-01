@@ -1,12 +1,16 @@
 {
-    "version": "26.11.0",
+    "version": "26.12.0",
     "description": "FreSH portable - a fast, zsh flavoured shell for Windows. Single executable, no installer.",
     "homepage": "https://github.com/S42yt/FreSH",
     "license": "GPL-3.0-only",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/S42yt/FreSH/releases/download/v26.11.0/FreSH.exe",
-            "hash": "6db753204f7ed3b7051eb80a76aa490233789c158be7d1e4729ff5b4fb0219ab"
+            "url": "https://github.com/S42yt/FreSH/releases/download/v26.12.0/FreSH.exe",
+            "hash": "f23e38258d0a4cf38edc24e220538400f177cc183a34c81a1e8f9323123fd065"
+        },
+        "arm64": {
+            "url": "https://github.com/S42yt/FreSH/releases/download/v26.12.0/FreSH-arm64.exe#/FreSH.exe",
+            "hash": "5116e52ad747f02aeb43b82df2e14d3fedd641bab1e97d91cab1a0ed4556fef7"
         }
     },
     "bin": "FreSH.exe",
@@ -19,11 +23,14 @@
     "autoupdate": {
         "architecture": {
             "64bit": {
-                "url": "https://github.com/S42yt/FreSH/releases/download/v26.11.0/FreSH.exe"
+                "url": "https://github.com/S42yt/FreSH/releases/download/v$version/FreSH.exe"
+            },
+            "arm64": {
+                "url": "https://github.com/S42yt/FreSH/releases/download/v$version/FreSH-arm64.exe#/FreSH.exe"
             }
         },
         "hash": {
-            "url": "https://github.com/S42yt/FreSH/releases/download/v26.11.0/SHA256SUMS.txt"
+            "url": "https://github.com/S42yt/FreSH/releases/download/v$version/SHA256SUMS.txt"
         }
     }
 }
