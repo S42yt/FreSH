@@ -10,7 +10,7 @@ deterministic output and exits with a status.
 
 On every push, CI runs each script twice:
 
-1. an `ubuntu-latest` job runs it through real `bash` and uploads the stdout,
+1. an `ubuntu-24.04` job runs it through real `bash` 5.2 and uploads the stdout,
    the exit status, and whether anything reached stderr
 2. the `windows-latest` job runs the same script through the freshly built
    `FreSH.exe` and compares
