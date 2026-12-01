@@ -2553,6 +2553,9 @@ static int exec_condition(Node *node) {
 
 static int exec_switch(Node *node) {
     int status = 0;
+    int loop = node->kind == N_FOR || node->kind == N_FOR_C || node->kind == N_WHILE ||
+               node->kind == N_UNTIL || node->kind == N_SELECT;
+    shell.loops += loop;
 
     switch (node->kind) {
     case N_SIMPLE:
@@ -2807,6 +2810,7 @@ static int exec_switch(Node *node) {
         break;
     }
 
+    shell.loops -= loop;
     shell.last_status = status;
     return status;
 }

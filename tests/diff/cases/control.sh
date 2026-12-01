@@ -97,3 +97,8 @@ printf 'printf "staged\\n"\n' > stage.sh
 chmod +x stage.sh
 ./stage.sh | cat
 rm -f stage.sh
+
+for i in 1; do
+    break 5
+done
+printf 'after a deep break\n'

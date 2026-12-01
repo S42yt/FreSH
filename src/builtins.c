@@ -2986,15 +2986,23 @@ static int builtin_return(int argc, char **argv) {
     return status;
 }
 
+static int loop_levels(int argc, char **argv) {
+    if (shell.loops == 0) {
+        shell_error("%s: only meaningful in a `for', `while', or `until' loop", argv[0]);
+        return 0;
+    }
+    int levels = argc > 1 ? atoi(argv[1]) : 1;
+    if (levels < 1) levels = 1;
+    return levels < shell.loops ? levels : shell.loops;
+}
+
 static int builtin_break(int argc, char **argv) {
-    shell.break_level = argc > 1 ? atoi(argv[1]) : 1;
-    if (shell.break_level < 1) shell.break_level = 1;
+    shell.break_level = loop_levels(argc, argv);
     return 0;
 }
 
 static int builtin_continue(int argc, char **argv) {
-    shell.continue_level = argc > 1 ? atoi(argv[1]) : 1;
-    if (shell.continue_level < 1) shell.continue_level = 1;
+    shell.continue_level = loop_levels(argc, argv);
     return 0;
 }
 
