@@ -3,10 +3,10 @@ name: Homepage
 on:
   push:
     branches: [master]
-    paths: ['www/**', '.github/workflows/www.yml']
+    paths: ['www/**', '**.md', 'assets/**', '.github/workflows/www.yml']
   pull_request:
     branches: [master]
-    paths: ['www/**', '.github/workflows/www.yml']
+    paths: ['www/**', '**.md', 'assets/**', '.github/workflows/www.yml']
   workflow_dispatch:
 
 permissions:

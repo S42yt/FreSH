@@ -22,7 +22,8 @@ export default defineConfig({
   plugins: [
     sveltekit({
       adapter: adapter({ fallback: '404.html' }),
-      prerender: { handleHttpError: 'fail' }
+      prerender: { handleHttpError: 'fail', handleMissingId: 'warn' }
     })
-  ]
+  ],
+  server: { fs: { allow: ['..'] } }
 });

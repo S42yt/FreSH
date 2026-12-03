@@ -1,10 +1,9 @@
 <script lang="ts">
   import '../app.css';
-  import logo from '#lib/logo.svg';
+  import logo from '../../../assets/logo.svg';
 
   let { children } = $props();
 
-  const repo = 'https://github.com/S42yt/FreSH';
   let theme = $state<'light' | 'dark'>('dark');
 
   $effect(() => {
@@ -21,17 +20,16 @@
 </script>
 
 <header>
-  <div class="wrap bar">
+  <div class="bar">
     <a class="brand" href="/">
-      <img src={logo} alt="" width="24" height="24" />
-      <span>FreSH</span>
+      <img src={logo} alt="" width="26" height="26" />
+      FreSH
     </a>
     <nav>
-      <a href="{repo}/tree/master/docs">docs</a>
-      <a href="{repo}/tree/master/blog">blog</a>
-      <a href="{repo}/releases">releases</a>
-      <a href="{repo}">github</a>
-      <button class="theme" onclick={toggleTheme} aria-label="Switch to the {theme === 'dark' ? 'light' : 'dark'} theme">
+      <a href="/docs">Docs</a>
+      <a href="/blog">Blog</a>
+      <a href="https://github.com/S42yt/FreSH">GitHub</a>
+      <button onclick={toggleTheme} aria-label="Switch to the {theme === 'dark' ? 'light' : 'dark'} theme">
         {#if theme === 'dark'}
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8" />
@@ -47,14 +45,12 @@
   </div>
 </header>
 
-<main>
-  {@render children()}
-</main>
+{@render children()}
 
 <footer>
-  <div class="wrap foot">
-    <span>MIT licensed. Written in C.</span>
-    <span><a href={repo}>S42yt/FreSH</a></span>
+  <div class="bar">
+    <span>FreSH is MIT licensed.</span>
+    <a href="https://github.com/S42yt/FreSH">github.com/S42yt/FreSH</a>
   </div>
 </footer>
 
@@ -63,34 +59,38 @@
     position: sticky;
     top: 0;
     z-index: 10;
-    background: color-mix(in srgb, var(--bg) 85%, transparent);
-    backdrop-filter: blur(8px);
+    background: var(--bg);
     border-bottom: 1px solid var(--rule);
   }
 
   .bar {
-    height: 56px;
+    max-width: 76rem;
+    margin: 0 auto;
+    padding: 0 24px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
   }
 
+  header .bar {
+    height: 60px;
+  }
+
   .brand {
     display: flex;
     align-items: center;
     gap: 10px;
-    font-family: var(--mono);
     font-weight: 700;
+    font-size: 1.05rem;
     text-decoration: none;
   }
 
   nav {
     display: flex;
     align-items: center;
-    gap: 20px;
-    font-family: var(--mono);
-    font-size: 0.88rem;
+    gap: 24px;
+    font-size: 0.95rem;
   }
 
   nav a {
@@ -99,55 +99,51 @@
   }
 
   nav a:hover {
-    color: var(--accent-ink);
+    color: var(--ink);
   }
 
-  .theme {
+  button {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: 1px solid var(--rule);
-    border-radius: 8px;
+    padding: 4px;
+    border: 0;
     background: none;
     color: var(--muted);
     cursor: pointer;
   }
 
-  .theme:hover {
+  button:hover {
+    color: var(--ink);
+  }
+
+  footer {
+    margin-top: 80px;
+    border-top: 1px solid var(--rule);
+    color: var(--faint);
+    font-size: 0.9rem;
+  }
+
+  footer .bar {
+    flex-wrap: wrap;
+    padding-top: 24px;
+    padding-bottom: 40px;
+  }
+
+  footer a {
+    text-decoration: none;
+  }
+
+  footer a:hover {
     color: var(--ink);
   }
 
   @media (max-width: 600px) {
+    .bar {
+      padding: 0 16px;
+    }
+
     nav {
-      gap: 14px;
+      gap: 16px;
     }
-
-    nav a:nth-child(2),
-    nav a:nth-child(3) {
-      display: none;
-    }
-  }
-
-  footer {
-    border-top: 1px solid var(--rule);
-    margin-top: 96px;
-  }
-
-  .foot {
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding-top: 24px;
-    padding-bottom: 40px;
-    font-family: var(--mono);
-    font-size: 0.82rem;
-    color: var(--faint);
-  }
-
-  .foot a:hover {
-    color: var(--accent-ink);
   }
 </style>
