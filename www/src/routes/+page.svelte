@@ -1,5 +1,5 @@
 <script lang="ts">
-  import screenshot from '../../../assets/FreSH_tui.png';
+  import Demo from '#lib/Demo.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -78,9 +78,9 @@
     </p>
   </section>
 
-  <figure class="shot">
-    <img src={screenshot} alt="A FreSH session running ls, awk, a pipeline through sort and head, and the ok and warn helpers" width="960" height="480" />
-  </figure>
+  <div class="demo">
+    <Demo />
+  </div>
 
   <section class="why">
     <div>
@@ -233,16 +233,8 @@
     color: var(--muted);
   }
 
-  .shot {
-    margin: 24px 0 0;
-  }
-
-  .shot img {
-    display: block;
-    width: 100%;
-    height: auto;
-    border: 1px solid var(--rule);
-    border-radius: 10px;
+  .demo {
+    margin-top: 24px;
   }
 
   h2 {
