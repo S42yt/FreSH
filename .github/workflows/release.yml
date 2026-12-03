@@ -4,8 +4,10 @@ on:
   push:
     branches: [master]
     tags: ['v*']
+    paths-ignore: ['**.md', 'www/**', 'assets/**', 'bucket/**', 'manifests/**', 'LICENSE', '.github/workflows/www.yml']
   pull_request:
     branches: [master]
+    paths-ignore: ['**.md', 'www/**', 'assets/**', 'bucket/**', 'manifests/**', 'LICENSE', '.github/workflows/www.yml']
   workflow_dispatch:
     inputs:
       version:
