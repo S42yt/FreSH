@@ -3,6 +3,7 @@ name: Benchmarks
 on:
   push:
     branches: ['feat/**', 'perf/**']
+    paths-ignore: ['**.md', 'www/**', 'assets/**', 'bucket/**', 'manifests/**', 'LICENSE', '.github/workflows/www.yml']
   workflow_dispatch:
 
 jobs:

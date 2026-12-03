@@ -3,8 +3,10 @@ name: Fuzz and sanitizers
 on:
   push:
     branches: [master]
+    paths-ignore: ['**.md', 'www/**', 'assets/**', 'bucket/**', 'manifests/**', 'LICENSE', '.github/workflows/www.yml']
   pull_request:
     branches: [master]
+    paths-ignore: ['**.md', 'www/**', 'assets/**', 'bucket/**', 'manifests/**', 'LICENSE', '.github/workflows/www.yml']
   workflow_dispatch:
 
 jobs:
