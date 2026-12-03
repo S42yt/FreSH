@@ -1,0 +1,61 @@
+name: Homepage
+
+on:
+  push:
+    branches: [master]
+    paths: ['www/**', '**.md', 'assets/**', '.github/workflows/www.yml']
+  pull_request:
+    branches: [master]
+    paths: ['www/**', '**.md', 'assets/**', '.github/workflows/www.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: www
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: www/package-lock.json
+
+      - name: Find the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "FRESH_VERSION=$(gh release view --repo '${{ github.repository }}' --json tagName -q .tagName)" >> "$GITHUB_ENV"
+
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: www/build
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
